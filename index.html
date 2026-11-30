@@ -87,6 +87,7 @@ a{color:var(--zaza)}a:hover{color:#133E42}
 .empty .save{margin-top:12px;padding:10px 18px}
 .evs{display:flex;flex-direction:column;gap:3px}
 .ev{display:flex;align-items:center;gap:5px;width:100%;text-align:left;border:1px solid transparent;border-radius:8px;padding:4px 6px;color:var(--ink);font-size:11.5px;min-width:0}
+.ev b{font-size:13px;font-weight:800}
 .ev.on{border-color:var(--ink)}
 .ev .d{width:7px;height:7px;border-radius:999px;flex:none}
 .ev .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -105,7 +106,7 @@ a{color:var(--zaza)}a:hover{color:#133E42}
 .dlist .tcard{background:var(--soft);box-shadow:none}
 .tcard.on{border-color:var(--ink)}
 .tc-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.tc-time{font-size:13px;font-weight:700;color:#4A433A}
+.tc-time{font-size:15px;font-weight:800;color:#1E1B16}
 .tc-name{font-size:17px;font-weight:700;margin-top:6px}
 .tc-sub{font-size:13px;color:var(--mut);margin-top:2px}
 .tc-sk{font-size:13px;font-weight:600;color:var(--ink);margin-top:4px}
@@ -139,7 +140,7 @@ a{color:var(--zaza)}a:hover{color:#133E42}
 .av{width:40px;height:40px;border-radius:12px;background:#E9A06A;color:var(--card);display:flex;align-items:center;justify-content:center;font-weight:700;text-transform:uppercase;flex:none}
 .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .tri>div{padding:12px;text-align:center;border-right:1px solid var(--line)}.tri>div:last-child{border-right:0}
-.tv{font-weight:700;font-size:18px}.tl{font-size:10px;letter-spacing:.08em;color:var(--mut)}
+.tv{font-weight:700;font-size:21px}.det-time{font-weight:700;font-size:17px;margin-top:2px}.tl{font-size:10px;letter-spacing:.08em;color:var(--mut)}
 .det-b{background:var(--soft);padding:12px;display:flex;flex-direction:column;gap:10px}
 .box{border-radius:16px;padding:14px}
 .box.blue{background:#E7EEF9}.box.white{background:var(--card)}
@@ -196,7 +197,7 @@ a{color:var(--zaza)}a:hover{color:#133E42}
 .wcard{display:block;width:100%;text-align:left;border-radius:14px;padding:10px;background:var(--card);color:var(--ink);border:2px solid transparent;box-shadow:0 1px 2px rgba(60,40,10,.08)}
 .wcard.on{border-color:var(--ink)}
 .wc-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
-.wc-time{font-size:12px;font-weight:600;color:#4A433A}
+.wc-time{font-size:14px;font-weight:800;color:#1E1B16}
 .wc-name{font-size:14px;font-weight:700;margin-top:4px}
 .wc-sub{font-size:12px;color:var(--mut);margin-top:2px}
 .wcard .flags{margin-top:6px}
@@ -384,7 +385,7 @@ a{color:var(--zaza)}a:hover{color:#133E42}
 .dp-row{display:grid;grid-template-columns:118px 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;border:2px solid transparent;border-radius:14px;padding:10px 12px;background:var(--soft);color:var(--ink)}
 .dp-row:hover{border-color:var(--bd)}
 .dp-row.on{border-color:var(--ink)}
-.dp-time{font-weight:700;font-size:15px}
+.dp-time{font-weight:800;font-size:17px}
 .dp-name{font-weight:700;font-size:15px}
 .dp-meta{font-size:12px;color:var(--mut);margin-top:2px}
 .dp-row .flags{margin-top:6px}
@@ -1135,29 +1136,44 @@ body{padding-top:env(safe-area-inset-top)}
     ov.addEventListener('click', function (e) { if (e.target === ov) act('cvclose'); });
     document.body.appendChild(ov);
   }
+  /* kaarten die net gemaakt zijn (bv. bij het voorbeeld) even bewaren, zodat delen direct binnen de klik kan */
+  var CARD_CACHE = {};
+  function cacheCard(id, f) { CARD_CACHE[id] = { f: f, at: Date.now() }; }
+  function cachedCard(id) { var c = CARD_CACHE[id]; return c && Date.now() - c.at < 120000 ? c.f : null; }
+  function canShareFiles() {
+    try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] })); } catch (e) { return false; }
+  }
+  function cardLabel() { return S.mobile ? 'Delen' : 'Via WhatsApp'; }
+  /* laptop: de PDF via het deelmenu van de computer (Mac/Windows) naar WhatsApp sturen, zodat het bestand zelf meegaat.
+     Kan de browser geen bestanden delen, dan de PDF downloaden en WhatsApp openen bij de schipper. */
   function desktopCard(ct, cid, kind) {
     var R = { id: cid, kind: kind }, b = cardBtn(R);
+    if (canShareFiles()) {
+      var hit = cachedCard(cid);
+      if (hit) { shareCard({ id: cid, kind: kind, file: kind === 'png' ? hit.png : hit.pdf, text: hit.text }, true); return; }
+      if (b) b.textContent = 'Vaarkaart maken…';
+      cardFiles(ct).then(function (f) {
+        cacheCard(cid, f);
+        shareCard({ id: cid, kind: kind, file: kind === 'png' ? f.png : f.pdf, text: f.text }, true);
+      }, function (e) {
+        if (b) b.textContent = cardLabel();
+        toast((e && e.message) || 'Vaarkaart maken is niet gelukt.');
+      });
+      return;
+    }
     if (b) b.textContent = 'Vaarkaart maken…';
-    var filesP = cardFiles(ct);
-    var pngP = filesP.then(function (f) { return f.png; });
-    var copied;
-    try {
-      copied = navigator.clipboard && window.ClipboardItem ? navigator.clipboard.write([new ClipboardItem({ 'image/png': pngP })]) : Promise.reject(new Error('geen klembord'));
-    } catch (e) { copied = Promise.reject(e); }
-    Promise.all([filesP, copied.then(function () { return true; }, function () { return false; })]).then(function (r) {
-      var f = r[0], ok = r[1];
-      if (!ok) {
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(f.pdf); a.download = f.pdf.name;
-        document.body.appendChild(a); a.click();
-        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
-      }
+    var hit2 = cachedCard(cid);
+    (hit2 ? Promise.resolve(hit2) : cardFiles(ct)).then(function (f) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(f.pdf); a.download = f.pdf.name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
       var tel = f.tel || '';
       window.location.href = 'whatsapp://send?' + (tel ? 'phone=' + tel + '&' : '') + 'text=' + encodeURIComponent(f.text);
-      toast(ok ? 'Vaarkaart gekopieerd. Plak hem in WhatsApp met ⌘V en druk op verzenden.' : 'Vaarkaart gedownload. Sleep hem in WhatsApp naar de schipper.');
-      if (b) b.textContent = 'Vaarkaart via WhatsApp';
+      toast('PDF gedownload. Sleep hem uit Downloads in het WhatsApp-gesprek en druk op verzenden.');
+      if (b) b.textContent = cardLabel();
     }, function (e) {
-      if (b) b.textContent = 'Vaarkaart via WhatsApp';
+      if (b) b.textContent = cardLabel();
       toast((e && e.message) || 'Vaarkaart maken is niet gelukt.');
     });
   }
@@ -1176,13 +1192,13 @@ body{padding-top:env(safe-area-inset-top)}
     go.then(function (res) {
       READY = null;
       toast(res === 'downloaded' ? 'Vaarkaart gedownload. Sleep hem in WhatsApp naar de schipper.' : 'Vaarkaart gedeeld');
-      var b = cardBtn(R); if (b) b.textContent = 'Vaarkaart (PDF) delen';
+      var b = cardBtn(R); if (b) b.textContent = cardLabel();
     }, function (err) {
       if (err && err.name === 'AbortError') { READY = null; return; }
       if (first) {
         READY = R;
-        var b = cardBtn(R); if (b) b.textContent = 'Tik om te delen';
-        toast('Vaarkaart klaar. Tik nog een keer om te delen.');
+        var b = cardBtn(R); if (b) b.textContent = S.mobile ? 'Tik om te delen' : 'Klik om te delen';
+        toast(S.mobile ? 'Vaarkaart klaar. Tik nog een keer om te delen.' : 'Vaarkaart klaar. Klik nog een keer en kies WhatsApp.');
       } else toast('Delen is niet gelukt.');
     });
   }
@@ -1502,9 +1518,9 @@ body{padding-top:env(safe-area-inset-top)}
     return '<div class="det-h"><div><div class="sg det-t">' + esc(t.name) + langTag(t) + '</div><div class="det-m">' + statusChip(t) + '<span class="m12">' + esc(longDate(t.date)) + '</span></div></div>' + xbtn() + '</div>' +
       '<div class="who"><div class="av">' + esc(initials(t.name)) + '</div><div><div class="b">' + esc(t.name) + '</div><div class="m12">' + esc(t.source || 'Planning') + '</div></div></div>' +
       '<div class="tri"><div><div class="tv">' + esc(t.start || '—') + '</div><div class="tl">START</div></div><div><div class="tv">' + (t.pax || '—') + '</div><div class="tl">GASTEN</div></div><div><div class="tv">' + esc(duration(t)) + '</div><div class="tl">DUUR</div></div></div>' +
-      '<div class="det-b">' + payBox(t) +
+      '<div class="det-b">' +
       '<div class="box blue"><div class="bh">TOCHT</div><div class="g2">' +
-      '<div><div class="kl">WANNEER</div><div class="kv">' + esc(NL_DOW_S[dow(t.date)] + ' ' + dn(t.date) + ' ' + NL_MON_S[mi(t.date)]) + '</div><div>' + esc(t.timeLabel) + '</div></div>' +
+      '<div><div class="kl">WANNEER</div><div class="kv">' + esc(NL_DOW_S[dow(t.date)] + ' ' + dn(t.date) + ' ' + NL_MON_S[mi(t.date)]) + '</div><div class="det-time">' + esc(t.timeLabel) + '</div></div>' +
       '<div><div class="kl">BOOT</div><div class="kv">' + esc(BOAT[bk(t)].label) + '</div></div>' +
       '<div><div class="kl">OPSTAP</div><div class="kv">' + locHtml(t.opstap) + '</div></div>' +
       '<div><div class="kl">AFSTAP</div><div class="kv">' + locHtml(t.afstap) + '</div></div>' +
@@ -1513,9 +1529,9 @@ body{padding-top:env(safe-area-inset-top)}
       '<div><div class="kl">CONTACT</div><div class="kv">' + (t.phone ? '<a target="_top" href="tel:+' + esc(t.phone) + '">+' + esc(t.phone) + '</a>' : 'Ontbreekt') + '</div></div>' +
       '</div></div>' +
       '<div class="box white"><div class="bh">DRANK &amp; BIJZONDERHEDEN</div><div class="g2"><div><div class="kl">DRANK</div><div class="kv">' + esc(drankLabel(t)) + '</div></div><div><div class="kl">GASTEN</div><div class="kv">' + (t.pax || '—') + '</div></div></div><div class="notes">' + esc(t.notes || '—') + '</div></div>' +
-      '<div class="box" style="background:' + (t.schipper ? '#E3F2E7' : '#FBE3DF') + '"><div class="bh" style="color:#2E5B3C">CREW</div><div class="crew"><div class="crew-l"><div class="ci">' + esc(t.schipper ? t.schipper.charAt(0).toUpperCase() : '?') + '</div><div><div class="b">' + esc(t.schipper || 'Nog niet ingedeeld') + '</div><div class="m12" style="color:#4A5A4E">Schipper' + (t.host ? ' · host: ' + esc(t.host) : '') + '</div></div></div><button class="sbtn" data-act="edit">' + (t.schipper ? 'Wijzigen' : 'Indelen') + '</button></div></div>' +
       '<div class="box cat"><div class="bh" style="color:#8A4513">CATERING</div><div class="cat-t">' + esc(t.hapjes ? cap(t.hapjes) : 'Nog niets geregeld') + '</div><div class="cat-s">' + (t.hapjes ? 'Voor ' + (t.pax || '?') + ' gasten' : 'Voeg hapjes toe voor ' + (t.pax || '?') + ' gasten.') + '</div></div>' +
-      conflictBox(t) + waButtons(t) + secButtons(t) +
+      '<div class="box" style="background:' + (t.schipper ? '#E3F2E7' : '#FBE3DF') + '"><div class="bh" style="color:#2E5B3C">CREW</div><div class="crew"><div class="crew-l"><div class="ci">' + esc(t.schipper ? t.schipper.charAt(0).toUpperCase() : '?') + '</div><div><div class="b">' + esc(t.schipper || 'Nog niet ingedeeld') + '</div><div class="m12" style="color:#4A5A4E">Schipper' + (t.host ? ' · host: ' + esc(t.host) : '') + '</div></div></div><button class="sbtn" data-act="edit">' + (t.schipper ? 'Wijzigen' : 'Indelen') + '</button></div></div>' +
+      conflictBox(t) + payBox(t) + waButtons(t) + secButtons(t) +
       '</div>';
   }
 
@@ -1523,7 +1539,7 @@ body{padding-top:env(safe-area-inset-top)}
   function detailWeek(t) {
     if (t.kind === 'alf') return alfDetail(t).replace('class="dpad"', 'class=""');
     return '<div class="ws">' +
-      '<div class="ws-h"><div><div class="m12" style="font-weight:500">' + esc(medDate(t.date)) + ' · ' + esc(t.timeLabel) + '</div><h2 class="sg">' + esc(t.name) + langTag(t) + '</h2></div><div style="display:flex;gap:8px;align-items:center">' + statusChip(t) + xbtn() + '</div></div>' +
+      '<div class="ws-h"><div><div class="m12" style="font-weight:500">' + esc(medDate(t.date)) + ' · <b style="font-size:15px;font-weight:800;color:var(--ink)">' + esc(t.timeLabel) + '</b></div><h2 class="sg">' + esc(t.name) + langTag(t) + '</h2></div><div style="display:flex;gap:8px;align-items:center">' + statusChip(t) + xbtn() + '</div></div>' +
       '<div class="tiles"><div class="tile"><div class="l">Gasten</div><div class="v">' + (t.pax || '—') + '</div></div><div class="tile"><div class="l">Boot</div><div class="v">' + esc(BOAT[bk(t)].label) + '</div></div>' +
       '<div class="tile"><div class="l">Drank</div><div class="v2">' + esc(drankLabel(t)) + '</div></div><div class="tile"><div class="l">Hapjes</div><div class="v2">' + esc(t.hapjes ? cap(t.hapjes) : '—') + '</div></div></div>' +
       '<div class="rows"><div><span>Opstap</span>' + locHtml(t.opstap) + '</div><div><span>Afstap</span>' + locHtml(t.afstap) + '</div><div><span>Weer</span><span>' + esc(wxTripText(t)) + '</span></div><div><span>Bron</span><span>' + esc(t.source || 'Planning') + '</span></div><div><span>Telefoon</span>' + (t.phone ? '<a target="_top" href="tel:+' + esc(t.phone) + '">+' + esc(t.phone) + '</a>' : '<span>— ontbreekt</span>') + '</div></div>' +
@@ -1929,7 +1945,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '38';
+  var APP_VERSION = '39';
   var SWIPE_IN = '', SWIPE_DAY = '';
   var PAYING = null;
   function setPaidLocal(id, val) {
@@ -2030,20 +2046,20 @@ body{padding-top:env(safe-area-inset-top)}
         var vt = cardItem(v);
         if (!vt || vt.kind === 'alf') return;
         toast('Voorbeeld maken…');
-        cardFiles(vt).then(function (f) { showCardPreview(f, v); }, function (e) { toast((e && e.message) || 'Vaarkaart maken is niet gelukt.'); });
+        cardFiles(vt).then(function (f) { cacheCard(v, f); showCardPreview(f, v); }, function (e) { toast((e && e.message) || 'Vaarkaart maken is niet gelukt.'); });
         return;
       case 'cvclose': var ov0 = document.querySelector('.cvov'); if (ov0) { URL.revokeObjectURL(ov0.getAttribute('data-url')); ov0.remove(); } return;
       case 'card':
         var ci = v.indexOf(':'), kind = v.slice(0, ci), cid = v.slice(ci + 1), ct;
         ct = cardItem(cid);
         if (!ct || ct.kind === 'alf') return;
-        if (!S.mobile) { desktopCard(ct, cid, kind); return; }
         if (READY && READY.id === cid && READY.kind === kind) { shareCard(READY, false); return; }
+        if (!S.mobile) { desktopCard(ct, cid, kind); return; }
         var cb = cardBtn({ id: cid, kind: kind }); if (cb) cb.textContent = 'Vaarkaart maken…';
         cardFiles(ct).then(function (f) {
           shareCard({ id: cid, kind: kind, file: kind === 'png' ? f.png : f.pdf, text: f.text }, true);
         }, function (e) {
-          var b2 = cardBtn({ id: cid, kind: kind }); if (b2) b2.textContent = 'Vaarkaart (PDF) delen';
+          var b2 = cardBtn({ id: cid, kind: kind }); if (b2) b2.textContent = cardLabel();
           toast((e && e.message) || 'Vaarkaart maken is niet gelukt.');
         });
         return;
