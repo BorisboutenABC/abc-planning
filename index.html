@@ -168,6 +168,8 @@ a{color:var(--zaza)}a:hover{color:#133E42}
 /* weekoverzicht */
 .hdr.wk{gap:12px;padding:14px 18px;border-radius:22px;box-shadow:var(--sh2)}
 .logo.lg{width:40px;height:40px;font-size:15px}
+header .logo,.mtop .logo{cursor:pointer;position:relative}
+header .logo::after,.mtop .logo::after{content:'⇄';position:absolute;right:-5px;bottom:-5px;width:16px;height:16px;border-radius:8px;background:var(--card);color:var(--zaza);font-size:10px;line-height:16px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .brand-c{display:flex;flex-direction:column}
 .brand-c .t{font-weight:700;font-size:17px}
 .wpill{border:0;border-radius:999px;padding:9px 14px;background:#EFE8DD;color:#3D362D;font-size:13px;font-weight:600}
@@ -1945,7 +1947,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '39';
+  var APP_VERSION = '40';
   var SWIPE_IN = '', SWIPE_DAY = '';
   var PAYING = null;
   function setPaidLocal(id, val) {
@@ -2251,6 +2253,8 @@ body{padding-top:env(safe-area-inset-top)}
 
   document.addEventListener('click', function (e) {
     if (performance.now() < NOCLICK) { e.preventDefault(); e.stopPropagation(); return; }
+    // ABC-logo linksboven: naar de inchecklijst (ABC Instappen)
+    if (e.target.closest('header .logo, .mtop .logo')) { e.preventDefault(); location.href = 'crew.html'; return; }
     var el = e.target.closest('[data-act]');
     if (!el) return;
     if (el.tagName === 'A') return;

@@ -26,6 +26,10 @@ header{position:sticky;top:0;z-index:5;background:var(--zaza);color:#fff;padding
 .hrow h1{margin:0;font-size:24px;flex:1;line-height:1.15}
 .hrow h1 small{display:block;font-family:Inter,sans-serif;font-size:13px;font-weight:500;opacity:.8}
 .nav{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.14);color:#fff;font-size:22px;font-weight:700}
+.plan{height:44px;padding:0 12px;border-radius:14px;background:#fff;color:var(--zaza);font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:14px;display:flex;align-items:center;gap:4px;text-decoration:none;flex:none}
+.keyf{display:flex;flex-direction:column;gap:10px;max-width:420px;margin:0 auto}
+.keyf input{height:48px;border-radius:14px;border:1px solid var(--line);padding:0 14px;font-size:16px;background:var(--card)}
+.keyf button{height:48px;border-radius:14px;background:var(--zaza);color:#fff;font-weight:700}
 .today{height:44px;padding:0 14px;border-radius:14px;background:rgba(255,255,255,.14);color:#fff;font-weight:600;font-size:14px}
 .status{font-size:12px;opacity:.85;margin-top:8px;display:flex;gap:10px;align-items:center}
 .dot{width:8px;height:8px;border-radius:50%;background:#7EE2A8;display:inline-block}
@@ -99,6 +103,9 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)
   }
   // code uit de link bewaren (de link mag daarna gewoon zonder code)
   var KEY = new URLSearchParams(location.search).get('k') || ls('key') || '';
+  // Boris' toestel (ingelogd in de planning): knop terug naar de planning tonen
+  var PLANNER = false; try { PLANNER = !!localStorage.getItem('abc_dev'); } catch (e) { /* */ }
+  var PLANBTN = PLANNER ? '<a class="plan" href="./" aria-label="Naar de planning">ABC <span style="font-size:12px">⇄</span></a>' : '';
   if (KEY) ls('key', KEY);
 
   function pad(n) { return ('0' + n).slice(-2); }
@@ -234,14 +241,20 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)
 
   function render() {
     var app = document.getElementById('app');
-    if (!KEY) { app.innerHTML = '<main><div class="empty">Deze pagina werkt alleen via de crew-link van Boris.</div></main>'; return; }
+    if (!KEY) {
+      app.innerHTML = (PLANNER ? '<header><div class="hrow">' + PLANBTN + '<h1 class="sg">Inchecklijst<small>ABC Instappen · Light Festival</small></h1></div></header>' : '') +
+        '<main><div class="empty">Deze pagina werkt alleen via de crew-link van Boris.</div>' +
+        (PLANNER ? '<form class="keyf" id="keyf"><div class="empty" style="padding:0">Eenmalig op dit toestel: plak hier de crew-link (of de code erachter).</div><input id="keyin" type="text" placeholder="https://…/crew.html?k=…" autocomplete="off"><button type="submit">Opslaan</button></form>' : '') +
+        '</main>';
+      return;
+    }
     var d = S.data && S.data.date === S.date ? S.data : null;
     var guests = d ? d.guests : [], trips = d ? d.trips : [];
     var shifts = shiftsOf(guests);
     S.shift = pickShift(shifts);
     var cur = shifts.filter(function (s) { return s.key === S.shift; })[0];
     var npend = Object.keys(PENDING).length;
-    var hdr = '<header><div class="hrow"><button class="nav" data-go="-1" aria-label="Vorige dag">‹</button>' +
+    var hdr = '<header><div class="hrow">' + PLANBTN + '<button class="nav" data-go="-1" aria-label="Vorige dag">‹</button>' +
       '<h1 class="sg">' + esc(longDate(S.date).replace(/^./, function (c) { return c.toUpperCase(); })) + '<small>ABC Instappen · Light Festival</small></h1>' +
       (S.date !== todayIso() ? '<button class="today" data-go="0">Vandaag</button>' : '') +
       '<button class="nav" data-go="1" aria-label="Volgende dag">›</button></div>' +
@@ -294,6 +307,14 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)
     var k = e.target.getAttribute && e.target.getAttribute('data-trip');
     if (k != null) { if (e.target.open) OPENTRIP[k] = 1; else delete OPENTRIP[k]; }
   }, true);
+  document.addEventListener('submit', function (e) {
+    if (e.target.id !== 'keyf') return;
+    e.preventDefault();
+    var v = (document.getElementById('keyin').value || '').trim(), m = /[?&]k=([^&#\s]+)/.exec(v);
+    v = m ? decodeURIComponent(m[1]) : v;
+    if (!v) return;
+    KEY = v; ls('key', KEY); load();
+  });
   document.addEventListener('input', function (e) { if (e.target.id === 'q') { S.q = e.target.value; render(); } });
   window.addEventListener('online', function () { S.online = true; flush(); load(); });
   window.addEventListener('offline', function () { S.online = false; render(); });
