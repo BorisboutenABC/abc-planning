@@ -106,6 +106,12 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)
   // Boris' toestel (ingelogd in de planning): knop terug naar de planning tonen
   var PLANNER = false; try { PLANNER = !!localStorage.getItem('abc_dev'); } catch (e) { /* */ }
   var PLANBTN = PLANNER ? '<a class="plan" href="./" aria-label="Naar de planning">ABC <span style="font-size:12px">⇄</span></a>' : '';
+  function crewLink() { return location.origin + location.pathname + '?k=' + encodeURIComponent(KEY); }
+  function shareLink() {
+    var txt = 'Inchecklijst ABC (Light Festival). Open de link en kies "Zet op beginscherm":\n' + crewLink();
+    if (navigator.share) { navigator.share({ title: 'ABC Instappen', text: txt }).catch(function () { /* geannuleerd */ }); return; }
+    location.href = 'https://wa.me/?text=' + encodeURIComponent(txt);
+  }
   if (KEY) ls('key', KEY);
 
   function pad(n) { return ('0' + n).slice(-2); }
@@ -254,7 +260,7 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)
     S.shift = pickShift(shifts);
     var cur = shifts.filter(function (s) { return s.key === S.shift; })[0];
     var npend = Object.keys(PENDING).length;
-    var hdr = '<header><div class="hrow">' + PLANBTN + '<button class="nav" data-go="-1" aria-label="Vorige dag">‹</button>' +
+    var hdr = '<header><div class="hrow">' + PLANBTN + (PLANNER ? '<button class="nav" data-share="1" aria-label="Link delen" title="Link delen" style="font-size:18px">⤴</button>' : '') + '<button class="nav" data-go="-1" aria-label="Vorige dag">‹</button>' +
       '<h1 class="sg">' + esc(longDate(S.date).replace(/^./, function (c) { return c.toUpperCase(); })) + '<small>ABC Instappen · Light Festival</small></h1>' +
       (S.date !== todayIso() ? '<button class="today" data-go="0">Vandaag</button>' : '') +
       '<button class="nav" data-go="1" aria-label="Volgende dag">›</button></div>' +
@@ -290,6 +296,7 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)
   }
 
   document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-share]')) { shareLink(); return; }
     var tl = e.target.closest('[data-tel]');
     if (tl) { var k = tl.getAttribute('data-tel'); SHOWTEL[k] = !SHOWTEL[k]; render(); return; }
     var t = e.target.closest('[data-row],[data-go],[data-shift],[data-hide]');
