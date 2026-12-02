@@ -1611,7 +1611,7 @@ body{padding-top:env(safe-area-inset-top)}
       '<div class="box white"><div class="bh">DRANK &amp; BIJZONDERHEDEN</div><div class="g2"><div><div class="kl">DRANK</div><div class="kv">' + esc(drankLabel(t)) + '</div></div><div><div class="kl">GASTEN</div><div class="kv">' + (t.pax || '—') + '</div></div></div><div class="notes">' + esc(t.notes || '—') + '</div></div>' +
       catBox(t) +
       '<div class="box" style="background:' + (t.schipper ? '#E3F2E7' : '#FBE3DF') + '"><div class="bh" style="color:#2E5B3C">CREW</div><div class="crew"><div class="crew-l"><div class="ci">' + esc(t.schipper ? t.schipper.charAt(0).toUpperCase() : '?') + '</div><div><div class="b">' + esc(t.schipper || 'Nog niet ingedeeld') + '</div><div class="m12" style="color:#4A5A4E">Schipper' + (t.host ? ' · host: ' + esc(t.host) : '') + '</div></div></div><button class="sbtn" data-act="edit">' + (t.schipper ? 'Wijzigen' : 'Indelen') + '</button></div></div>' +
-      conflictBox(t) + payBox(t) + waButtons(t) + secButtons(t) +
+      conflictBox(t) + waButtons(t) + secButtons(t) +
       '</div>';
   }
 
@@ -1625,7 +1625,7 @@ body{padding-top:env(safe-area-inset-top)}
       '<div class="rows"><div><span>Opstap</span>' + locHtml(t.opstap) + '</div><div><span>Afstap</span>' + locHtml(t.afstap) + '</div><div><span>Weer</span><span>' + esc(wxTripText(t)) + '</span></div><div><span>Bron</span><span>' + esc(t.source || 'Planning') + '</span></div><div><span>Telefoon</span>' + (t.phone ? '<a target="_top" href="tel:+' + esc(t.phone) + '">+' + esc(t.phone) + '</a>' : '<span>— ontbreekt</span>') + '</div></div>' +
       '<div class="skb" style="background:' + (t.schipper ? '#E4F0F0' : '#FBE3DF') + '"><div style="display:flex;align-items:center;gap:10px"><div class="ski">' + esc(t.schipper ? t.schipper.charAt(0).toUpperCase() : '?') + '</div><div><div class="m12" style="font-size:11px">Schipper' + (t.host ? ' · host: ' + esc(t.host) : '') + '</div><div class="b">' + esc(t.schipper || 'Nog niet ingedeeld') + '</div></div></div><button class="sbtn" data-act="edit">' + (t.schipper ? 'Wijzigen' : 'Indelen') + '</button></div>' +
       '<div><div class="m12" style="font-weight:500;margin-bottom:6px">Bijzonderheden</div><div class="nbox">' + esc(t.notes || '—') + '</div></div>' +
-      conflictBox(t) + payBox(t) + waButtons(t) + secButtons(t) + '</div>';
+      conflictBox(t) + waButtons(t) + secButtons(t) + '</div>';
   }
 
   /* ---------- laptop: maandagenda ---------- */
@@ -2019,13 +2019,13 @@ body{padding-top:env(safe-area-inset-top)}
       '<div class="tile"><div class="l">Drank</div><div class="v2">' + esc(drankLabel(t)) + '</div></div>' + hapTile(t) + '</div>' +
       '<div class="rows"><div><span>Opstap</span>' + locHtml(t.opstap) + '</div><div><span>Afstap</span>' + locHtml(t.afstap) + '</div><div><span>Weer</span><span>' + esc(wxTripText(t)) + '</span></div><div><span>Schipper</span><span>' + esc(t.schipper || 'Nog niet ingedeeld') + '</span></div>' + (t.host ? '<div><span>Host</span><span>' + esc(t.host) + '</span></div>' : '') + '<div><span>Telefoon</span>' + (t.phone ? '<a target="_top" href="tel:+' + esc(t.phone) + '">+' + esc(t.phone) + '</a>' : '<span>Ontbreekt</span>') + '</div>' + (t.source ? '<div><span>Bron</span><span>' + esc(t.source) + '</span></div>' : '') + '</div>' +
       '<div class="nbox">' + esc(t.notes || '—') + '</div>' +
-      conflictBox(t) + payBox(t) +
+      conflictBox(t) +
       waButtons(t).replace(/class="abtn/g, 'style="padding:14px;font-size:14px" class="abtn') +
       '<div class="acts"><button class="abtn ghost" data-act="edit">' + (t.schipper ? 'Bewerken' : 'Schipper indelen') + '</button><a class="abtn ghost" href="' + esc(sheetLink(t)) + '" target="_blank" rel="noopener">Open in sheet</a></div>' + arcBtn(t) + delBtn(t);
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '46';
+  var APP_VERSION = '47';
   var SWIPE_IN = '', SWIPE_DAY = '';
   var PAYING = null;
   function setPaidLocal(id, val) {
