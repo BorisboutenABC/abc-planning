@@ -573,7 +573,9 @@ body{padding-top:env(safe-area-inset-top)}
       t.noPhone = !t.phone;
       t.hapjesOk = HAP_RE.test(t.hapjes || '');
       t.hapjes = hapBase(t.hapjes);
-      t.warn = t.noSkipper || !!t.conflict;
+      t.noHost = !String(t.host || '').trim();
+      t.hapTodo = !!t.hapjes && !t.hapjesOk;
+      t.warn = t.noSkipper || !!t.conflict || (t.upcoming && (t.noHost || t.hapTodo));
       t.alfPriv = !!t.source || /light ?festival|\balf\b/i.test(t.notes + ' ' + t.klantRaw);
       var c = (t.notes || '').match(/(\d+)\s*(?:euro|eur|€)?\s*cash|cash\s*(?:nog\s*)?(?:€\s*)?(\d+)/i);
       t.cash = c ? (c[1] || c[2]) : '';
@@ -724,13 +726,22 @@ body{padding-top:env(safe-area-inset-top)}
     return t.en ? '<span class="lang en" title="Engelstalige klant">EN</span>' : '<span class="lang" title="Nederlandstalige klant">NL</span>';
   }
   function chip(text, c) { return '<span class="chip" style="background:' + c[0] + ';color:' + c[1] + '">' + esc(text) + '</span>'; }
+  function warnWhy(t) {
+    var w = [];
+    if (t.noSkipper) w.push('geen schipper');
+    if (t.upcoming && t.noHost) w.push('geen host');
+    if (t.upcoming && t.hapTodo) w.push('hapjes nog bestellen');
+    if (t.conflict) w.push('bootconflict');
+    return w.length ? 'Let op: ' + w.join(', ') : 'Let op';
+  }
   function flagsHtml(t) {
     var f = [];
     if (t.status !== 'Bevestigd') f.push(chip(t.status, ['#FDEBD3', '#7A4508']));
     if (t.noSkipper) f.push(chip('Geen schipper', ['#FBE3DF', '#8A2A1C']));
+    if (t.noHost && t.upcoming) f.push(chip('Geen host', ['#E6E8F8', '#2E3A86']));
     if (t.conflict) f.push(chip('Bootconflict', ['#FDEBD3', '#7A4508']));
     if (t.noPhone) f.push(chip('Geen tel.', ['#EFE8DD', '#5A5146']));
-    if (t.hapjes && !t.hapjesOk && t.upcoming && t.status === 'Bevestigd') f.push(chip('Hapjes bestellen', ['#FDEBD3', '#8A4513']));
+    if (t.hapTodo && t.upcoming) f.push(chip('Hapjes bestellen', ['#FDEBD3', '#8A4513']));
     if (t.status === 'Bevestigd' && !t.paid && !t.upcoming) f.push(chip('Nog niet betaald', ['#F3EEE6', '#7A6F62']));
     var w = t.upcoming ? wxTrip(t) : null;
     if (w && w.rain) f.push(chip('Regen ' + w.p + '%', ['#E1EBF6', '#2F5E8E']));
@@ -765,9 +776,10 @@ body{padding-top:env(safe-area-inset-top)}
   }
   function setHapLocal(id, val) {
     var fix = function (t) { if (t.id === id) t.hapjes = hapWith(t.hapjes, val); };
-    if (DATA) DATA.trips.forEach(function (t) { if (t.id === id) t.hapjesOk = val; });
+    var upd = function (t) { if (t.id !== id) return; t.hapjesOk = val; t.hapTodo = !!t.hapjes && !val; t.warn = t.noSkipper || !!t.conflict || (t.upcoming && (t.noHost || t.hapTodo)); };
+    if (DATA) DATA.trips.forEach(upd);
     Object.keys(CACHE).forEach(function (k) {
-      var c = CACHE[k]; if (c && c.trips) c.trips.forEach(function (t) { if (t.id === id) t.hapjesOk = val; });
+      var c = CACHE[k]; if (c && c.trips) c.trips.forEach(upd);
       if (c && c.raw && c.raw.trips) c.raw.trips.forEach(fix);
     });
     try {
@@ -1725,7 +1737,7 @@ body{padding-top:env(safe-area-inset-top)}
     var b = BOAT[bk(x)], label = x.kind === 'alf' ? alfLabel(x) : x.name;
     return '<button class="ev' + (x.id === S.sel ? ' on' : '') + '" style="background:' + b.bg + '" data-act="popsel:' + esc(x.date) + '|' + esc(x.id) + '" aria-label="Open ' + esc(label) + '">' +
       '<span class="d" style="background:' + b.dot + '"></span><b>' + esc(x.start || '') + '</b><span class="lb">' + esc(label) + '</span>' +
-      (x.warn ? '<span class="w" aria-label="Let op">!</span>' : '') + (x.paid ? '<span class="pd" title="Betaald">€</span>' : '') + '</button>';
+      (x.warn ? '<span class="w" aria-label="Let op" title="' + esc(warnWhy(x)) + '">!</span>' : '') + (x.paid ? '<span class="pd" title="Betaald">€</span>' : '') + '</button>';
   }
   function calHtml() {
     var a = S.anchor, gs = grStart(a), T = todayIso();
@@ -2025,7 +2037,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '47';
+  var APP_VERSION = '48';
   var SWIPE_IN = '', SWIPE_DAY = '';
   var PAYING = null;
   function setPaidLocal(id, val) {
