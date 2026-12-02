@@ -650,6 +650,36 @@ body{padding-top:env(safe-area-inset-top)}
     }
     return 'https://wa.me/' + t.phone + '?text=' + encodeURIComponent(msg);
   }
+  /* ---------- review vragen (zelfde bericht voor iedereen: feedback + Google-link, geen sterrenfilter) ---------- */
+  var REVIEW_MAIN = 'https://search.google.com/local/writereview?placeid=ChIJlbmEP6MJxkcRohKQW5jg3Hs';   // Museumbrug
+  var REVIEW_CS = 'https://search.google.com/local/writereview?placeid=ChIJu52A0y8JxkcRgltCroxUjws';     // Centraal Station
+  function reviewLink(opstap, alf) { return (alf || /centra|station/i.test(opstap || '')) ? REVIEW_CS : REVIEW_MAIN; }
+  function isoToday() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function afgelopen(date) { return !!date && String(date) <= isoToday(); }
+  function reviewMsg(naam, en, link, mail) {
+    var N = '\n', vn = naam ? ' ' + proper(String(naam).trim().split(/\s+/)[0]) : '';
+    if (!en) return 'Hoi' + vn + ', bedankt dat jullie met Amsterdam Boat Company hebben gevaren!' + N + N +
+      'We zijn benieuwd hoe jullie de tocht vonden. Was er iets wat beter kon, of heb je een tip of opmerking? ' + (mail ? 'Reageer gerust op deze mail' : 'Stuur het ons gerust hier') + ', we lezen alles zelf.' + N + N +
+      'En als je een paar minuten hebt: een review op Google helpt ons als klein familiebedrijf enorm.' + N + link + N + N +
+      'Hartelijke groet,' + N + 'Boris' + N + 'Amsterdam Boat Company';
+    return 'Hi' + vn + ', thank you for sailing with Amsterdam Boat Company!' + N + N +
+      'We would love to hear how you liked the trip. Was there anything we could do better, or do you have a tip or comment? ' + (mail ? 'Just reply to this email' : 'Just send it to us here') + ', we read everything ourselves.' + N + N +
+      'And if you have a few minutes: a Google review helps us as a small family business a lot.' + N + link + N + N +
+      'Kind regards,' + N + 'Boris' + N + 'Amsterdam Boat Company';
+  }
+  function waReview(tel, naam, en, link) { return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(reviewMsg(naam, en, link, false)); }
+  function mailReview(to, naam, en, link) {
+    return 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(String(to || '').trim()) +
+      '&subject=' + encodeURIComponent(en ? 'How was your trip with Amsterdam Boat Company?' : 'Hoe was jullie tocht met Amsterdam Boat Company?') +
+      '&body=' + encodeURIComponent(reviewMsg(naam, en, link, true));
+  }
+  function reviewButtons(t) {
+    if (!afgelopen(t.date)) return '';
+    var naam = t.klantRaw.replace(PHONE_G, '').replace(/^\s*via\s+/i, '').trim(), link = reviewLink(t.opstap, false);
+    return '<div class="acts">' +
+      (t.phone ? '<a class="abtn ghost" href="' + esc(waReview(t.phone, naam, t.en, link)) + '" target="_blank" rel="noopener">Review vragen (WhatsApp)</a>' : '') +
+      '<a class="abtn ghost" href="' + esc(mailReview('', naam, t.en, link)) + '" target="_blank" rel="noopener">Review vragen (e-mail)</a></div>';
+  }
   var HOST_TIPS = 'Zorg dat je een uur van tevoren aanwezig bent bij Museum \'t Kromhout.\nLoop de checklist goed na en overleg met de schipper wie wat doet.\nKleed je warm aan en trek daaroverheen de blauwe jas met het ABC-logo.';
   function waSchipper(t, role) {
     var sk = ((role === 'host' ? t.host : t.schipper) || '').trim(), N = '\n';
@@ -733,7 +763,7 @@ body{padding-top:env(safe-area-inset-top)}
     return '<div class="acts">' +
       (k ? '<a class="abtn k" href="' + esc(k) + '" target="_blank" rel="noopener">App klant' + (t.en ? ' EN' : '') + '</a>' : '<span class="abtn off" title="Geen telefoonnummer">Geen tel. klant</span>') +
       '<a class="abtn s" href="' + esc(waSchipper(t)) + '" target="_blank" rel="noopener">App schipper</a>' +
-      (t.host ? '<a class="abtn s" style="background:#2E3A86" href="' + esc(waSchipper(t, 'host')) + '" target="_blank" rel="noopener">App host</a>' : '') + '</div>' + cardButtons(t);
+      (t.host ? '<a class="abtn s" style="background:#2E3A86" href="' + esc(waSchipper(t, 'host')) + '" target="_blank" rel="noopener">App host</a>' : '') + '</div>' + reviewButtons(t) + cardButtons(t);
   }
   function secButtons(t) {
     return '<div class="acts"><button class="abtn ghost" data-act="edit">Bewerken</button><a class="abtn ghost" href="' + esc(sheetLink(t)) + '" target="_blank" rel="noopener">Open in sheet</a></div>' + arcBtn(t) + delBtn(t);
@@ -1456,6 +1486,7 @@ body{padding-top:env(safe-area-inset-top)}
       '<div class="tk-b">' + rows.map(function (x) { return '<div><span>' + x[0] + '</span><span>' + x[1] + '</span></div>'; }).join('') +
       '<div class="tk-boat"><span style="color:var(--mut)">Boot</span><select data-tkboat="' + esc(r.row) + '" data-naam="' + esc(r.naam) + '">' + opt('', 'Nog niet ingedeeld', r.boot || '') + opt('ZAZA', 'ZAZA', r.boot === 'ZAZA' ? 'ZAZA' : '') + opt('Mosi Jo', 'Mosi Jo', /mosi/i.test(r.boot || '') ? 'Mosi Jo' : '') + '</select></div>' +
       (tel || r.email ? '<div class="tk-act">' + (tel ? '<a href="tel:+' + esc(tel) + '">Bellen</a><a class="wa" target="_blank" rel="noopener" href="' + esc(waTicket(r, tel, en)) + '">WhatsApp</a>' : '') + (r.email ? '<a target="_blank" rel="noopener" href="' + esc(mailTicket(r, en)) + '">E-mail</a>' : '') + '</div>' : '') +
+      ((tel || r.email) && afgelopen(r.date) ? '<div class="tk-act">' + (tel ? '<a class="wa" target="_blank" rel="noopener" href="' + esc(waReview(tel, r.naam, en, REVIEW_CS)) + '">Review (WhatsApp)</a>' : '') + (r.email ? '<a target="_blank" rel="noopener" href="' + esc(mailReview(r.email, r.naam, en, REVIEW_CS)) + '">Review (e-mail)</a>' : '') + '</div>' : '') +
       '</div></details>';
   }
   function ticketList(a) {
@@ -1948,7 +1979,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '41';
+  var APP_VERSION = '42';
   var SWIPE_IN = '', SWIPE_DAY = '';
   var PAYING = null;
   function setPaidLocal(id, val) {
