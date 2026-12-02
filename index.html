@@ -905,7 +905,7 @@ body{padding-top:env(safe-area-inset-top)}
     });
     return seen.map(function (sk) {
       var id = 'sk|' + a.date + '|' + sk;
-      return '<div class="abtns"><button class="abtn ghost" data-act="cardview:' + esc(id) + '">Vaarkaart ' + esc(proper(sk)) + ' bekijken</button><button class="abtn ghost" data-act="card:pdf:' + esc(id) + '">' + (S.mobile ? 'Delen' : 'Via WhatsApp') + '</button></div>';
+      return '<div class="abtns"><button class="abtn ghost" data-act="cardview:' + esc(id) + '">Vaarkaart ' + esc(proper(sk)) + ' bekijken</button><button class="abtn ghost" data-act="carddl:' + esc(id) + '">Download PDF</button><button class="abtn ghost" data-act="card:pdf:' + esc(id) + '">' + (S.mobile ? 'Delen' : 'Via WhatsApp') + '</button></div>';
     }).join('');
   }
   function wrapText(c, text, maxW) {
@@ -1133,6 +1133,7 @@ body{padding-top:env(safe-area-inset-top)}
     ov.className = 'cvov'; ov.setAttribute('data-url', url);
     var ppl = CV_PEOPLE && CV_PEOPLE.length > 1 ? '<div class="cvseg">' + CV_PEOPLE.map(function (p) { return '<button data-act="cardview:' + esc(p.id) + '" class="' + (p.id === id ? 'on' : '') + '">' + esc(p.label) + '</button>'; }).join('') + '</div>' : '';
     ov.innerHTML = ppl + '<div class="cvbar"><button data-act="cvclose" style="background:var(--card);color:var(--ink)">Sluiten</button>' +
+      '<button data-act="carddl:' + esc(id) + '" style="background:var(--card);color:var(--ink)">Download PDF</button>' +
       '<button data-act="card:pdf:' + esc(id) + '" style="background:var(--zaza);color:#fff">' + (S.mobile ? 'Delen' : 'Via WhatsApp') + '</button></div>' +
       '<div class="cvimg"><img alt="Voorbeeld vaarkaart" src="' + url + '"></div>';
     ov.addEventListener('click', function (e) { if (e.target === ov) act('cvclose'); });
@@ -1947,7 +1948,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '40';
+  var APP_VERSION = '41';
   var SWIPE_IN = '', SWIPE_DAY = '';
   var PAYING = null;
   function setPaidLocal(id, val) {
@@ -2049,6 +2050,19 @@ body{padding-top:env(safe-area-inset-top)}
         if (!vt || vt.kind === 'alf') return;
         toast('Voorbeeld maken…');
         cardFiles(vt).then(function (f) { cacheCard(v, f); showCardPreview(f, v); }, function (e) { toast((e && e.message) || 'Vaarkaart maken is niet gelukt.'); });
+        return;
+      case 'carddl':
+        var dt = cardItem(v);
+        if (!dt || dt.kind === 'alf') return;
+        var hitd = cachedCard(v);
+        (hitd ? Promise.resolve(hitd) : cardFiles(dt)).then(function (f) {
+          cacheCard(v, f);
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(f.pdf); a.download = f.pdf.name;
+          document.body.appendChild(a); a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+          toast('PDF gedownload: ' + f.pdf.name);
+        }, function (e) { toast((e && e.message) || 'Vaarkaart maken is niet gelukt.'); });
         return;
       case 'cvclose': var ov0 = document.querySelector('.cvov'); if (ov0) { URL.revokeObjectURL(ov0.getAttribute('data-url')); ov0.remove(); } return;
       case 'card':
