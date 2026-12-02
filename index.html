@@ -574,7 +574,7 @@ body{padding-top:env(safe-area-inset-top)}
       t.hapjesOk = HAP_RE.test(t.hapjes || '');
       t.hapjes = hapBase(t.hapjes);
       t.noHost = !String(t.host || '').trim();
-      t.hapTodo = !!t.hapjes && !t.hapjesOk;
+      t.hapTodo = t.hapjes ? !t.hapjesOk : hapMissing(t);
       t.warn = t.noSkipper || !!t.conflict || (t.upcoming && (t.noHost || t.hapTodo));
       t.alfPriv = !!t.source || /light ?festival|\balf\b/i.test(t.notes + ' ' + t.klantRaw);
       var c = (t.notes || '').match(/(\d+)\s*(?:euro|eur|€)?\s*cash|cash\s*(?:nog\s*)?(?:€\s*)?(\d+)/i);
@@ -730,7 +730,7 @@ body{padding-top:env(safe-area-inset-top)}
     var w = [];
     if (t.noSkipper) w.push('geen schipper');
     if (t.upcoming && t.noHost) w.push('geen host');
-    if (t.upcoming && t.hapTodo) w.push('hapjes nog bestellen');
+    if (t.upcoming && t.hapTodo) w.push(t.hapjes ? 'hapjes nog bestellen' : 'hapjes genoemd maar niet ingevuld');
     if (t.conflict) w.push('bootconflict');
     return w.length ? 'Let op: ' + w.join(', ') : 'Let op';
   }
@@ -741,7 +741,7 @@ body{padding-top:env(safe-area-inset-top)}
     if (t.noHost && t.upcoming) f.push(chip('Geen host', ['#E6E8F8', '#2E3A86']));
     if (t.conflict) f.push(chip('Bootconflict', ['#FDEBD3', '#7A4508']));
     if (t.noPhone) f.push(chip('Geen tel.', ['#EFE8DD', '#5A5146']));
-    if (t.hapTodo && t.upcoming) f.push(chip('Hapjes bestellen', ['#FDEBD3', '#8A4513']));
+    if (t.hapTodo && t.upcoming) f.push(chip(t.hapjes ? 'Hapjes bestellen' : 'Hapjes invullen', ['#FDEBD3', '#8A4513']));
     if (t.status === 'Bevestigd' && !t.paid && !t.upcoming) f.push(chip('Nog niet betaald', ['#F3EEE6', '#7A6F62']));
     var w = t.upcoming ? wxTrip(t) : null;
     if (w && w.rain) f.push(chip('Regen ' + w.p + '%', ['#E1EBF6', '#2F5E8E']));
@@ -767,16 +767,27 @@ body{padding-top:env(safe-area-inset-top)}
     var busy = HAPPING === t.id;
     return '<button class="hapck' + (t.hapjesOk ? ' on' : '') + '" data-act="hapok:' + esc(t.id) + '"' + (busy ? ' disabled' : '') + '><i>' + (t.hapjesOk ? '✓' : '') + '</i>' + (busy ? 'Opslaan…' : 'Besteld') + '</button>';
   }
+  /* hapjes genoemd in bijzonderheden (offerte/factuur), maar het veld Hapjes is leeg? */
+  function hapMissing(t) {
+    if (t.hapjes) return false;
+    var n = String(t.notes || '').replace(/\b(geen|zonder|eigen)\s+(hapjes|snacks|catering|eten)\b/gi, '');
+    return /hapje|snack|bitter|borrelplank|plank|pizza|burger|platter|catering|kaas|worst|nootjes|sandwich|broodje|lunch|diner/i.test(n);
+  }
   function catBox(t) {
-    var ok = t.hapjes && t.hapjesOk;
-    return '<div class="box cat' + (ok ? ' ok' : '') + '"><div class="cat-h"><div class="bh">CATERING' + (t.hapjes ? (ok ? ' · BESTELD' : ' · NOG BESTELLEN') : '') + '</div>' + hapBtn(t) + '</div><div class="cat-t">' + esc(t.hapjes ? cap(t.hapjes) : 'Nog niets geregeld') + '</div><div class="cat-s">' + (t.hapjes ? 'Voor ' + (t.pax || '?') + ' gasten' : 'Voeg hapjes toe voor ' + (t.pax || '?') + ' gasten.') + '</div></div>';
+    if (!t.hapjes) {
+      if (!hapMissing(t)) return '';
+      return '<div class="box cat"><div class="cat-h"><div class="bh">CATERING · NIET INGEVULD</div><button class="hapck" data-act="edit">Invullen</button></div><div class="cat-t">Hapjes genoemd in bijzonderheden</div><div class="cat-s">Vul in welke hapjes er besteld moeten worden voor ' + (t.pax || '?') + ' gasten.</div></div>';
+    }
+    var ok = t.hapjesOk;
+    return '<div class="box cat' + (ok ? ' ok' : '') + '"><div class="cat-h"><div class="bh">CATERING' + (ok ? ' · BESTELD' : ' · NOG BESTELLEN') + '</div>' + hapBtn(t) + '</div><div class="cat-t">' + esc(cap(t.hapjes)) + '</div><div class="cat-s">Voor ' + (t.pax || '?') + ' gasten</div></div>';
   }
   function hapTile(t) {
-    return '<div class="tile' + (t.hapjes ? (t.hapjesOk ? ' hapok' : ' hapno') : '') + '"><div class="l">Hapjes</div><div class="v2">' + esc(t.hapjes ? cap(t.hapjes) : '—') + '</div>' + (t.hapjes ? '<div style="margin-top:6px">' + hapBtn(t) + '</div>' : '') + '</div>';
+    if (!t.hapjes) return hapMissing(t) ? '<div class="tile hapno"><div class="l">Hapjes</div><div class="v2">Genoemd, niet ingevuld</div></div>' : '';
+    return '<div class="tile' + (t.hapjesOk ? ' hapok' : ' hapno') + '"><div class="l">Hapjes</div><div class="v2">' + esc(cap(t.hapjes)) + '</div><div style="margin-top:6px">' + hapBtn(t) + '</div></div>';
   }
   function setHapLocal(id, val) {
     var fix = function (t) { if (t.id === id) t.hapjes = hapWith(t.hapjes, val); };
-    var upd = function (t) { if (t.id !== id) return; t.hapjesOk = val; t.hapTodo = !!t.hapjes && !val; t.warn = t.noSkipper || !!t.conflict || (t.upcoming && (t.noHost || t.hapTodo)); };
+    var upd = function (t) { if (t.id !== id) return; t.hapjesOk = val; t.hapTodo = t.hapjes ? !val : hapMissing(t); t.warn = t.noSkipper || !!t.conflict || (t.upcoming && (t.noHost || t.hapTodo)); };
     if (DATA) DATA.trips.forEach(upd);
     Object.keys(CACHE).forEach(function (k) {
       var c = CACHE[k]; if (c && c.trips) c.trips.forEach(upd);
@@ -2037,7 +2048,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '48';
+  var APP_VERSION = '49';
   var SWIPE_IN = '', SWIPE_DAY = '';
   var PAYING = null;
   function setPaidLocal(id, val) {
