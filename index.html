@@ -657,14 +657,14 @@ body{padding-top:env(safe-area-inset-top)}
   function isoToday() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function afgelopen(date) { return !!date && String(date) <= isoToday(); }
   function reviewMsg(naam, en, link, mail) {
-    var N = '\n', vn = naam ? ' ' + proper(String(naam).trim().split(/\s+/)[0]) : '';
-    if (!en) return 'Hoi' + vn + ', bedankt dat jullie met Amsterdam Boat Company hebben gevaren!' + N + N +
-      'We zijn benieuwd hoe jullie de tocht vonden. Was er iets wat beter kon, of heb je een tip of opmerking? ' + (mail ? 'Reageer gerust op deze mail' : 'Stuur het ons gerust hier') + ', we lezen alles zelf.' + N + N +
-      'En als je een paar minuten hebt: een review op Google helpt ons als klein familiebedrijf enorm.' + N + link + N + N +
+    var N = '\n', b = mail ? '' : '*', vn = naam ? ' ' + proper(String(naam).trim().split(/\s+/)[0]) : '';
+    if (!en) return 'Hoi' + vn + ', bedankt dat jullie met Amsterdam Boat Company hebben gevaren! We zijn benieuwd hoe jullie de tocht vonden.' + N + N +
+      b + '💬 Opmerkingen of tips voor ons?' + b + N + (mail ? 'Reageer gewoon op deze mail' : 'Stuur gewoon een berichtje terug') + ', we lezen alles zelf.' + N + N +
+      b + '⭐ Vond je het leuk?' + b + N + 'Een Google-review helpt ons als klein familiebedrijf enorm:' + N + link + N + N +
       'Hartelijke groet,' + N + 'Boris' + N + 'Amsterdam Boat Company';
-    return 'Hi' + vn + ', thank you for sailing with Amsterdam Boat Company!' + N + N +
-      'We would love to hear how you liked the trip. Was there anything we could do better, or do you have a tip or comment? ' + (mail ? 'Just reply to this email' : 'Just send it to us here') + ', we read everything ourselves.' + N + N +
-      'And if you have a few minutes: a Google review helps us as a small family business a lot.' + N + link + N + N +
+    return 'Hi' + vn + ', thank you for sailing with Amsterdam Boat Company! We would love to hear how you liked the trip.' + N + N +
+      b + '💬 Any comments or tips for us?' + b + N + (mail ? 'Just reply to this email' : 'Just send us a message back') + ', we read everything ourselves.' + N + N +
+      b + '⭐ Did you enjoy it?' + b + N + 'A Google review helps us as a small family business a lot:' + N + link + N + N +
       'Kind regards,' + N + 'Boris' + N + 'Amsterdam Boat Company';
   }
   function waReview(tel, naam, en, link) { return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(reviewMsg(naam, en, link, false)); }
@@ -1979,7 +1979,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '42';
+  var APP_VERSION = '43';
   var SWIPE_IN = '', SWIPE_DAY = '';
   var PAYING = null;
   function setPaidLocal(id, val) {
