@@ -765,7 +765,7 @@ body{padding-top:env(safe-area-inset-top)}
   function hapBtn(t) {
     if (!t.hapjes) return '';
     var busy = HAPPING === t.id;
-    return '<button class="hapck' + (t.hapjesOk ? ' on' : '') + '" data-act="hapok:' + esc(t.id) + '"' + (busy ? ' disabled' : '') + '><i>' + (t.hapjesOk ? '✓' : '') + '</i>' + (busy ? 'Opslaan…' : 'Besteld') + '</button>';
+    return '<button class="hapck' + (t.hapjesOk ? ' on' : '') + '" data-act="hapok:' + esc(t.id) + '"' + (busy ? ' disabled' : '') + '><i>' + (t.hapjesOk ? '✓' : '') + '</i>' + 'Besteld' + '</button>';
   }
   /* hapjes genoemd in bijzonderheden (offerte/factuur), maar het veld Hapjes is leeg? */
   function hapMissing(t) {
@@ -1335,6 +1335,7 @@ body{padding-top:env(safe-area-inset-top)}
 
   /* ---------- formulier ---------- */
   function formValues(tr) {
+    if (!tr && FORM_DRAFT) { var d = FORM_DRAFT, o = {}; for (var k in d) o[k] = d[k]; o.hapok = HAP_RE.test(d.hapjes || ''); o.hapjes = hapBase(d.hapjes); return o; }
     var t = tr || S.editing;
     if (t) {
       return {
@@ -2048,7 +2049,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '49';
+  var APP_VERSION = '50';
   var SWIPE_IN = '', SWIPE_DAY = '';
   var PAYING = null;
   function setPaidLocal(id, val) {
@@ -2197,10 +2198,10 @@ body{padding-top:env(safe-area-inset-top)}
       case 'sel': loadJsPDF().catch(function () {}); S.confirmDel = null; S.sel = v; S.panel = null; S.editing = null; render(); return;
       case 'close':
         S.confirmDel = null; S.sel = null; if (S.panel === 'schippers') { S.filter = 'all'; S.skipper = null; } S.panel = null; S.editing = null; render(); return;
-      case 'closeform': S.panel = null; S.editing = null; FORM_ERR = null; render(); return;
-      case 'new': S.newDate = null; S.panel = 'form'; S.editing = null; FORM_ERR = null; S.sel = null; render(); focusFirst(); return;
-      case 'newon': S.dayPop = null; S.newDate = v; S.panel = 'form'; S.editing = null; FORM_ERR = null; S.sel = null; render(); focusFirst(); return;
-      case 'edit': var t = findItem(S.sel); if (!t || t.kind === 'alf') return; S.editing = t; S.panel = 'form'; FORM_ERR = null; render(); return;
+      case 'closeform': FORM_DRAFT = null; S.panel = null; S.editing = null; FORM_ERR = null; render(); return;
+      case 'new': FORM_DRAFT = null; S.newDate = null; S.panel = 'form'; S.editing = null; FORM_ERR = null; S.sel = null; render(); focusFirst(); return;
+      case 'newon': FORM_DRAFT = null; S.dayPop = null; S.newDate = v; S.panel = 'form'; S.editing = null; FORM_ERR = null; S.sel = null; render(); focusFirst(); return;
+      case 'edit': var t = findItem(S.sel); if (!t || t.kind === 'alf') return; FORM_DRAFT = null; S.editing = t; S.panel = 'form'; FORM_ERR = null; render(); return;
       case 'view': S.view = v; if (S.filter === 'schippers' && v !== 'week' && S.panel !== 'schippers') S.filter = 'all'; render(); return;
       case 'day':
         if (S.mobile) { S.mMonth = false; S.sel = null; setAnchor(v); return; }
@@ -2231,15 +2232,15 @@ body{padding-top:env(safe-area-inset-top)}
         if (!ABC.authValid()) { toast('Je bent uitgelogd. Log eerst in.'); return; }
         var hn = !ht.hapjesOk, hf = formValues(ht);
         hf.hapjes = hapWith(hf.hapjes, hn); hf.id = ht.id; hf.origKlant = ht.klantRaw;
-        HAPPING = ht.id; render();
+        HAPPING = ht.id; setHapLocal(ht.id, hn); render();
+        toast(hn ? 'Hapjes op besteld gezet' : 'Hapjes weer op nog bestellen');
         timed(rpc('saveTrip', [hf]), 45000).catch(function (err) {
           if (/intussen/i.test((err && err.message) || '')) return freshRow(ht).then(function (row) { hf.id = row.id; hf.origKlant = row.klantRaw; return timed(rpc('saveTrip', [hf]), 45000); });
           throw err;
         }).then(function () {
-          HAPPING = null; setHapLocal(ht.id, hn); render();
-          toast(hn ? 'Hapjes op besteld gezet' : 'Hapjes weer op nog bestellen');
+          HAPPING = null; render();
         }, function (err) {
-          HAPPING = null; render(); toast((err && err.message) || 'Opslaan is niet gelukt');
+          HAPPING = null; setHapLocal(ht.id, !hn); render(); toast('Niet opgeslagen: ' + ((err && err.message) || 'probeer opnieuw'), 7000);
         });
         return;
       case 'filter':
@@ -2445,7 +2446,7 @@ body{padding-top:env(safe-area-inset-top)}
     }
     if (e.target.id !== 'tripForm') return;
     e.preventDefault();
-    if (SAVING) return;
+    if (SAVING) { showFormErr('de vorige wijziging wordt nog opgeslagen. Probeer het over een paar seconden opnieuw.'); return; }
     var el = e.target.elements;
     var f = {
       datum: el.datum.value, start: el.start.value, end: el.end.value, naam: el.naam.value.trim(), tel: el.tel.value.trim(),
@@ -2457,20 +2458,20 @@ body{padding-top:env(safe-area-inset-top)}
     if (problem) { showFormErr(problem); return; }
     var ed = S.editing;
     if (ed) { f.id = ed.id; f.origKlant = ed.klantRaw; }
-    SAVING = true; FORM_ERR = null;
-    var btn = e.target.querySelector('.save');
-    var step = function (t) { if (btn) { btn.disabled = true; btn.textContent = t; } };
-    var fail = function (err) { SAVING = false; showFormErr((err && err.message) || String(err)); };
-    if (!ABC.authValid()) { fail(new Error('Je bent uitgelogd. Tik bovenaan op "Inloggen met Google" en sla daarna opnieuw op.')); return; }
-    step('Opslaan…');
-    // Opslaan wacht alleen op de sheet zelf; het controleren en verversen gebeurt daarna op de achtergrond.
+    if (!ABC.authValid()) { showFormErr('Je bent uitgelogd. Tik bovenaan op "Inloggen met Google" en sla daarna opnieuw op.'); return; }
+    // Snel opslaan: formulier meteen dicht en de wijziging meteen zichtbaar; de sheet wordt op de achtergrond bijgewerkt.
+    SAVING = true; FORM_ERR = null; FORM_DRAFT = null;
+    var selId = ed ? ed.id : null;
+    if (ed) patchLocal(ed.id, f);
+    S.panel = null; S.editing = null; S.sel = selId; S.anchor = f.datum;
+    render();
+    toast('Opslaan…', 30000);
     timed(rpc('saveTrip', [f]), 45000)
       .catch(function (err) {
         // regels verschoven (bijv. door de Trytn-koppeling)? Tocht opnieuw opzoeken en nog één keer proberen.
         if (ed && /intussen/i.test((err && err.message) || '')) {
-          step('Tocht opnieuw zoeken…');
           return freshRow(ed).then(function (row) {
-            f.id = row.id; f.origKlant = row.klantRaw; step('Opslaan…');
+            f.id = row.id; f.origKlant = row.klantRaw;
             return timed(rpc('saveTrip', [f]), 45000);
           });
         }
@@ -2478,15 +2479,32 @@ body{padding-top:env(safe-area-inset-top)}
       })
       .then(function (res) {
         SAVING = false;
-        S.panel = null; S.editing = null; FORM_ERR = null; S.sel = null;
-        S.anchor = res.datum;
-        var gs = grStart(res.datum);
-        LOADING = true; render();
         toast('Opgeslagen');
-        verifySaved(f, res, gs, 0);
+        verifySaved(f, res, grStart(res.datum), 0);
       })
-      .catch(fail);
+      .catch(function (err) {
+        // mislukt: formulier terug met wat je had ingevuld
+        SAVING = false;
+        FORM_DRAFT = f; S.editing = ed || null; S.panel = 'form';
+        FORM_ERR = (err && err.message) || String(err);
+        CACHE = {}; load(true);
+        render();
+        toast('Niet opgeslagen. Je invoer staat nog in het formulier.', 7000);
+      });
   });
+  /* wijziging meteen in de app tonen (tot de sheet het bevestigt) */
+  var FORM_DRAFT = null;
+  function patchLocal(id, f) {
+    var put = function (t) {
+      if (t.id !== id) return;
+      t.hapjes = f.hapjes; t.opstap = f.opstap; t.afstap = f.afstap; t.schipper = f.schipper;
+      if (f.host !== undefined) t.host = f.host;
+      if (f.pax !== '') t.pax = +f.pax || f.pax;
+      t.drankRaw = f.drank; t.start = f.start; t.end = f.end; t.paid = f.betaald;
+      t.notes = (f.status === 'Optie' ? 'OPTIE · ' : '') + f.notes;
+    };
+    if (DATA && DATA.raw && DATA.raw.trips) { DATA.raw.trips.forEach(put); DATA = prep(DATA.raw); }
+  }
   /* controle op de achtergrond: staat alles echt zo in de sheet? */
   function verifySaved(f, res, gs, tries) {
     timed(rpc('getData', [gs, add(gs, 41)]), 45000).then(function (d) {
