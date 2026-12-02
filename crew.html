@@ -240,7 +240,7 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)
       f('Boot', esc(t.boot === 'zaza' ? 'Zaza' : t.boot === 'mosi' ? 'Mosi Jo' : 'nog niet bekend')) +
       f('Opstap', esc(t.opstap || '—')) + f('Afstap', esc(t.afstap || '—')) +
       f('Telefoon', t.telefoon ? (SHOWTEL['t' + t.naam + t.start] ? '<button class="tel on" data-tel="t' + esc(t.naam + t.start) + '">' + esc(prettyTel(t.telefoon)) + '</button>' : '<button class="tel" data-tel="t' + esc(t.naam + t.start) + '">Toon nummer</button>') : '—') +
-      f('Schipper', esc(t.schipper || '—')) + f('Drank', esc(t.drank || '—')) + f('Hapjes', esc(t.hapjes || '—')) +
+      f('Schipper', esc(t.schipper || '—')) + f('Drank', esc(t.drank || '—')) + f('Hapjes', esc(String(t.hapjes || '').replace(/\s*[✓✔]\s*besteld\s*$/i, '') || '—')) +
       (t.status && t.status !== 'Bevestigd' ? f('Status', esc(t.status)) : '') +
       '</div>' + (t.notes ? '<div class="tn">' + esc(t.notes) + '</div>' : '') + '</details>';
   }

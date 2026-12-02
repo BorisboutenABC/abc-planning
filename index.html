@@ -96,6 +96,7 @@ a{color:var(--zaza)}a:hover{color:#133E42}
 .ev .w+.pd{margin-left:2px}
 .paybox{display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:14px;padding:10px 12px;background:#F3EEE6}
 .paybox.on{background:#DDEFE2}
+.paybox.hap{background:#FDEBD3}
 .paybox .pt{font-size:13px;font-weight:700;color:var(--ink)}
 .paybox .ps{font-size:11.5px;color:var(--mut)}
 .paybox .sbtn{white-space:nowrap;flex:none}
@@ -530,6 +531,10 @@ body{padding-top:env(safe-area-inset-top)}
       .getData(gs, ge);
   }
 
+  /* hapjes besteld: bewaard als '✓ besteld' achter de hapjes in de sheet (kolom Hapjes) */
+  var HAP_RE = /\s*[✓✔]\s*besteld\s*$/i, HAP_MARK = ' ✓ besteld';
+  function hapBase(h) { return String(h || '').replace(HAP_RE, '').trim(); }
+  function hapWith(h, ok) { var b = hapBase(h); return b && ok ? b + HAP_MARK : b; }
   function prep(d) {
     var T = todayIso();
     var trips = (d.trips || []).filter(function (t) { return t.kind === 'trip'; }).map(function (t) {
@@ -557,6 +562,8 @@ body{padding-top:env(safe-area-inset-top)}
       t.upcoming = t.date >= T;
       t.noSkipper = !t.schipper;
       t.noPhone = !t.phone;
+      t.hapjesOk = HAP_RE.test(t.hapjes || '');
+      t.hapjes = hapBase(t.hapjes);
       t.warn = t.noSkipper || !!t.conflict;
       t.alfPriv = !!t.source || /light ?festival|\balf\b/i.test(t.notes + ' ' + t.klantRaw);
       var c = (t.notes || '').match(/(\d+)\s*(?:euro|eur|€)?\s*cash|cash\s*(?:nog\s*)?(?:€\s*)?(\d+)/i);
@@ -714,6 +721,7 @@ body{padding-top:env(safe-area-inset-top)}
     if (t.noSkipper) f.push(chip('Geen schipper', ['#FBE3DF', '#8A2A1C']));
     if (t.conflict) f.push(chip('Bootconflict', ['#FDEBD3', '#7A4508']));
     if (t.noPhone) f.push(chip('Geen tel.', ['#EFE8DD', '#5A5146']));
+    if (t.hapjes && !t.hapjesOk && t.upcoming && t.status === 'Bevestigd') f.push(chip('Hapjes bestellen', ['#FDEBD3', '#8A4513']));
     if (t.status === 'Bevestigd' && !t.paid && !t.upcoming) f.push(chip('Nog niet betaald', ['#F3EEE6', '#7A6F62']));
     var w = t.upcoming ? wxTrip(t) : null;
     if (w && w.rain) f.push(chip('Regen ' + w.p + '%', ['#E1EBF6', '#2F5E8E']));
@@ -732,6 +740,28 @@ body{padding-top:env(safe-area-inset-top)}
     var busy = PAYING === t.id;
     return '<div class="paybox' + (t.paid ? ' on' : '') + '"><div><div class="pt">' + (t.paid ? 'Betaald' : 'Nog niet betaald') + '</div><div class="ps">' + (t.paid ? 'Vinkje staat in de sheet.' : 'Zet op betaald zodra het geld binnen is.') + '</div></div>' +
       '<button class="sbtn" data-act="paid:' + esc(t.id) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Opslaan…' : (t.paid ? 'Ongedaan maken' : 'Markeer als betaald')) + '</button></div>';
+  }
+  var HAPPING = null;
+  function hapBox(t) {
+    if (!t || t.kind === 'alf' || !t.hapjes) return '';
+    var busy = HAPPING === t.id;
+    return '<div class="paybox' + (t.hapjesOk ? ' on' : ' hap') + '"><div><div class="pt">' + (t.hapjesOk ? 'Hapjes besteld' : 'Hapjes nog bestellen') + '</div><div class="ps">' + esc(cap(t.hapjes)) + '</div></div>' +
+      '<button class="sbtn" data-act="hapok:' + esc(t.id) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Opslaan…' : (t.hapjesOk ? 'Ongedaan maken' : '✓ Besteld')) + '</button></div>';
+  }
+  function setHapLocal(id, val) {
+    var fix = function (t) { if (t.id === id) t.hapjes = hapWith(t.hapjes, val); };
+    if (DATA) DATA.trips.forEach(function (t) { if (t.id === id) t.hapjesOk = val; });
+    Object.keys(CACHE).forEach(function (k) {
+      var c = CACHE[k]; if (c && c.trips) c.trips.forEach(function (t) { if (t.id === id) t.hapjesOk = val; });
+      if (c && c.raw && c.raw.trips) c.raw.trips.forEach(fix);
+    });
+    try {
+      Object.keys(localStorage).filter(function (k) { return /^abc_\d{4}-/.test(k); }).forEach(function (k) {
+        var d = JSON.parse(localStorage.getItem(k)), hit = false;
+        (d.trips || []).forEach(function (t) { if (t.id === id) { t.hapjes = hapWith(t.hapjes, val); hit = true; } });
+        if (hit) localStorage.setItem(k, JSON.stringify(d));
+      });
+    } catch (e) { /* */ }
   }
   function drankLabel(t) {
     var d = t.drankRaw || '';
@@ -1266,15 +1296,15 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- formulier ---------- */
-  function formValues() {
-    var t = S.editing;
+  function formValues(tr) {
+    var t = tr || S.editing;
     if (t) {
       return {
         datum: t.date, start: t.start, end: t.end, naam: t.naamRaw, tel: t.phone ? '+' + t.phone : '', pax: t.pax || '',
         drank: t.drankRaw, hapjes: t.hapjes, opstap: t.opstap, afstap: t.afstap,
         boot: /zaza/i.test(t.boatRaw) ? 'ZAZA' : (/mosi/i.test(t.boatRaw) ? 'Mosi Jo' : String(t.boatRaw || '').trim()),
         schipper: t.schipper, host: t.host || '', status: /^\s*optie\b/i.test(t.notes) ? 'Optie' : 'Bevestigd',
-        notes: t.notes.replace(/^OPTIE\s*·?\s*/i, ''), en: /\bEN\b/.test(t.klantRaw), betaald: !!t.paid
+        notes: t.notes.replace(/^OPTIE\s*·?\s*/i, ''), en: /\bEN\b/.test(t.klantRaw), betaald: !!t.paid, hapok: !!t.hapjesOk
       };
     }
     return { datum: S.newDate || (S.anchor < todayIso() ? todayIso() : S.anchor), start: '', end: '', naam: '', tel: '', pax: '', drank: 'incl drank', hapjes: '', opstap: 'Central Station', afstap: 'Central Station', boot: '', schipper: '', status: 'Bevestigd', notes: '', en: false };
@@ -1319,6 +1349,7 @@ body{padding-top:env(safe-area-inset-top)}
       '<label class="' + h + '"><span>Pax</span><input type="number" name="pax" inputmode="numeric" min="0" placeholder="20" value="' + esc(v.pax) + '"></label>' +
       '<label class="' + h + '"><span>Drank</span><select name="drank">' + dr.map(function (d) { return opt(d, d, v.drank); }).join('') + '</select></label>' +
       '<label class="' + h + '"><span>Hapjes</span><input type="text" name="hapjes" list="dl-hap" placeholder="—" value="' + esc(v.hapjes) + '"></label>' +
+      '<label class="ck"><input type="checkbox" name="hapok"' + (v.hapok ? ' checked' : '') + '><span>Hapjes besteld</span></label>' +
       locField('opstap', 'Opstap', v.opstap, h) +
       locField('afstap', 'Afstap', v.afstap, h) +
       '<label class="' + h + '"><span>Boot</span><select name="boot">' + opt('', 'Nog kiezen', v.boot) + opt('ZAZA', 'Zaza', v.boot) + opt('Mosi Jo', 'Mosi Jo', v.boot) + (v.boot && !/zaza|mosi/i.test(v.boot) && v.boot !== 'Henk Bootcafé' ? opt(v.boot, v.boot + ' (huur)', v.boot) : '') + opt('Henk Bootcafé', 'Henk Bootcafé (huur)', v.boot) + '</select></label>' +
@@ -1565,7 +1596,7 @@ body{padding-top:env(safe-area-inset-top)}
       '<div class="box white"><div class="bh">DRANK &amp; BIJZONDERHEDEN</div><div class="g2"><div><div class="kl">DRANK</div><div class="kv">' + esc(drankLabel(t)) + '</div></div><div><div class="kl">GASTEN</div><div class="kv">' + (t.pax || '—') + '</div></div></div><div class="notes">' + esc(t.notes || '—') + '</div></div>' +
       '<div class="box cat"><div class="bh" style="color:#8A4513">CATERING</div><div class="cat-t">' + esc(t.hapjes ? cap(t.hapjes) : 'Nog niets geregeld') + '</div><div class="cat-s">' + (t.hapjes ? 'Voor ' + (t.pax || '?') + ' gasten' : 'Voeg hapjes toe voor ' + (t.pax || '?') + ' gasten.') + '</div></div>' +
       '<div class="box" style="background:' + (t.schipper ? '#E3F2E7' : '#FBE3DF') + '"><div class="bh" style="color:#2E5B3C">CREW</div><div class="crew"><div class="crew-l"><div class="ci">' + esc(t.schipper ? t.schipper.charAt(0).toUpperCase() : '?') + '</div><div><div class="b">' + esc(t.schipper || 'Nog niet ingedeeld') + '</div><div class="m12" style="color:#4A5A4E">Schipper' + (t.host ? ' · host: ' + esc(t.host) : '') + '</div></div></div><button class="sbtn" data-act="edit">' + (t.schipper ? 'Wijzigen' : 'Indelen') + '</button></div></div>' +
-      conflictBox(t) + payBox(t) + waButtons(t) + secButtons(t) +
+      conflictBox(t) + payBox(t) + hapBox(t) + waButtons(t) + secButtons(t) +
       '</div>';
   }
 
@@ -1579,7 +1610,7 @@ body{padding-top:env(safe-area-inset-top)}
       '<div class="rows"><div><span>Opstap</span>' + locHtml(t.opstap) + '</div><div><span>Afstap</span>' + locHtml(t.afstap) + '</div><div><span>Weer</span><span>' + esc(wxTripText(t)) + '</span></div><div><span>Bron</span><span>' + esc(t.source || 'Planning') + '</span></div><div><span>Telefoon</span>' + (t.phone ? '<a target="_top" href="tel:+' + esc(t.phone) + '">+' + esc(t.phone) + '</a>' : '<span>— ontbreekt</span>') + '</div></div>' +
       '<div class="skb" style="background:' + (t.schipper ? '#E4F0F0' : '#FBE3DF') + '"><div style="display:flex;align-items:center;gap:10px"><div class="ski">' + esc(t.schipper ? t.schipper.charAt(0).toUpperCase() : '?') + '</div><div><div class="m12" style="font-size:11px">Schipper' + (t.host ? ' · host: ' + esc(t.host) : '') + '</div><div class="b">' + esc(t.schipper || 'Nog niet ingedeeld') + '</div></div></div><button class="sbtn" data-act="edit">' + (t.schipper ? 'Wijzigen' : 'Indelen') + '</button></div>' +
       '<div><div class="m12" style="font-weight:500;margin-bottom:6px">Bijzonderheden</div><div class="nbox">' + esc(t.notes || '—') + '</div></div>' +
-      conflictBox(t) + payBox(t) + waButtons(t) + secButtons(t) + '</div>';
+      conflictBox(t) + payBox(t) + hapBox(t) + waButtons(t) + secButtons(t) + '</div>';
   }
 
   /* ---------- laptop: maandagenda ---------- */
@@ -1973,13 +2004,13 @@ body{padding-top:env(safe-area-inset-top)}
       '<div class="tile"><div class="l">Drank</div><div class="v2">' + esc(drankLabel(t)) + '</div></div><div class="tile"><div class="l">Hapjes</div><div class="v2">' + esc(t.hapjes ? cap(t.hapjes) : '—') + '</div></div></div>' +
       '<div class="rows"><div><span>Opstap</span>' + locHtml(t.opstap) + '</div><div><span>Afstap</span>' + locHtml(t.afstap) + '</div><div><span>Weer</span><span>' + esc(wxTripText(t)) + '</span></div><div><span>Schipper</span><span>' + esc(t.schipper || 'Nog niet ingedeeld') + '</span></div>' + (t.host ? '<div><span>Host</span><span>' + esc(t.host) + '</span></div>' : '') + '<div><span>Telefoon</span>' + (t.phone ? '<a target="_top" href="tel:+' + esc(t.phone) + '">+' + esc(t.phone) + '</a>' : '<span>Ontbreekt</span>') + '</div>' + (t.source ? '<div><span>Bron</span><span>' + esc(t.source) + '</span></div>' : '') + '</div>' +
       '<div class="nbox">' + esc(t.notes || '—') + '</div>' +
-      conflictBox(t) + payBox(t) +
+      conflictBox(t) + payBox(t) + hapBox(t) +
       waButtons(t).replace(/class="abtn/g, 'style="padding:14px;font-size:14px" class="abtn') +
       '<div class="acts"><button class="abtn ghost" data-act="edit">' + (t.schipper ? 'Bewerken' : 'Schipper indelen') + '</button><a class="abtn ghost" href="' + esc(sheetLink(t)) + '" target="_blank" rel="noopener">Open in sheet</a></div>' + arcBtn(t) + delBtn(t);
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '44';
+  var APP_VERSION = '45';
   var SWIPE_IN = '', SWIPE_DAY = '';
   var PAYING = null;
   function setPaidLocal(id, val) {
@@ -2154,6 +2185,23 @@ body{padding-top:env(safe-area-inset-top)}
         }, function (err) {
           PAYING = null; render();
           toast(/intussen/i.test((err && err.message) || '') ? 'De regel is in de sheet verschoven. Ververs en probeer opnieuw.' : ((err && err.message) || 'Opslaan is niet gelukt'));
+        });
+        return;
+      case 'hapok':
+        var ht = findItem(v);
+        if (!ht || HAPPING) return;
+        if (!ABC.authValid()) { toast('Je bent uitgelogd. Log eerst in.'); return; }
+        var hn = !ht.hapjesOk, hf = formValues(ht);
+        hf.hapjes = hapWith(hf.hapjes, hn); hf.id = ht.id; hf.origKlant = ht.klantRaw;
+        HAPPING = ht.id; render();
+        timed(rpc('saveTrip', [hf]), 45000).catch(function (err) {
+          if (/intussen/i.test((err && err.message) || '')) return freshRow(ht).then(function (row) { hf.id = row.id; hf.origKlant = row.klantRaw; return timed(rpc('saveTrip', [hf]), 45000); });
+          throw err;
+        }).then(function () {
+          HAPPING = null; setHapLocal(ht.id, hn); render();
+          toast(hn ? 'Hapjes op besteld gezet' : 'Hapjes weer op nog bestellen');
+        }, function (err) {
+          HAPPING = null; render(); toast((err && err.message) || 'Opslaan is niet gelukt');
         });
         return;
       case 'filter':
@@ -2366,6 +2414,7 @@ body{padding-top:env(safe-area-inset-top)}
       pax: el.pax.value, drank: el.drank.value, hapjes: el.hapjes.value.trim(), opstap: locVal(el, 'opstap'), afstap: locVal(el, 'afstap'),
       boot: el.boot.value, schipper: el.schipper.value, host: el.host ? el.host.value : undefined, status: el.status.value, notes: el.notes.value.trim(), en: el.en.checked, betaald: !!(el.betaald && el.betaald.checked)
     };
+    f.hapjes = hapWith(f.hapjes, !!(el.hapok && el.hapok.checked));
     var problem = !f.datum ? 'Kies een datum.' : (!f.naam ? 'Vul de naam van de klant in.' : (!f.start ? 'Vul een begintijd in.' : ''));
     if (problem) { showFormErr(problem); return; }
     var ed = S.editing;
