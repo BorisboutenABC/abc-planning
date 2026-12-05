@@ -272,6 +272,10 @@ header .logo::after,.mtop .logo::after{content:'⇄';position:absolute;right:-5p
 .tk-boat{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .tk-boat select{border:1px solid var(--bd);border-radius:10px;padding:6px 8px;background:var(--card);font-size:13px}
 .tk-b .tk-arc{margin-top:4px;font-size:13px;padding:8px}
+.tkr summary .wa-ok{flex:none;font-size:11px;font-weight:700;color:#fff;background:#25A35A;border-radius:999px;padding:2px 7px;white-space:nowrap}
+.tk-b>div.tk-wa{align-items:center}
+.tk-wa button{border:1px solid var(--bd);border-radius:10px;padding:6px 10px;background:var(--card);font-size:13px;color:var(--ink);cursor:pointer}
+.tk-wa button.on{background:#E3F4EA;border-color:#25A35A;color:#1E7A45;font-weight:600}
 .tk{display:flex;flex-direction:column;gap:6px}
 .tk-h{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:700;color:#2E3A86;margin-top:2px}
 .tk-h span:last-child{font-weight:500;color:var(--mut)}
@@ -1529,6 +1533,14 @@ body{padding-top:env(safe-area-inset-top)}
       'Running late? Please let us know via this number. We can wait a maximum of 5 minutes.' + N + N +
       'Have a wonderful time!';
   }
+  /* vinkje 'WhatsApp gestuurd' per losse-ticketboeking (bewaard op dit apparaat) */
+  var TK_WA = {};
+  try { TK_WA = JSON.parse(localStorage.getItem('abcwa_sent') || '{}') || {}; } catch (e) { TK_WA = {}; }
+  function waKey(r) { return [r.date || r.datum || '', r.start || r.shift || '', r.boekingsnr || '', String(r.naam || '').trim().toLowerCase()].join('|'); }
+  function setWa(key, on) {
+    if (on) TK_WA[key] = Date.now(); else delete TK_WA[key];
+    try { localStorage.setItem('abcwa_sent', JSON.stringify(TK_WA)); } catch (e) { /* */ }
+  }
   function waTicket(r, tel, en) { return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(ticketMsg(r, en)); }
   function mailTicket(r, en) {
     var body = ticketMsg(r, en).replace(/\*/g, '')
@@ -1552,10 +1564,12 @@ body{padding-top:env(safe-area-inset-top)}
     if (en) rows.push(['Taal', 'Engels']);
     var key = r.row || (r.naam + r.date);
     var aan = /^(true|waar|ja|x|✓)$/i.test(String(r.check || '').trim());
-    return '<details class="tkr" data-tk="' + esc(key) + '"' + (TK_OPEN[key] ? ' open' : '') + '><summary><span class="n">' + (aan ? '<span style="color:#2E7D4F" title="Aan boord">✓ </span>' : '') + esc(r.naam) + '</span><span class="p">' + esc(r.pax || '?') + ' pax</span>' + platChip(r.platform) + '<span class="ar">▶</span></summary>' +
+    var wk = waKey(r), wa = !!TK_WA[wk];
+    return '<details class="tkr" data-tk="' + esc(key) + '"' + (TK_OPEN[key] ? ' open' : '') + '><summary><span class="n">' + (aan ? '<span style="color:#2E7D4F" title="Aan boord">✓ </span>' : '') + esc(r.naam) + '</span>' + (wa ? '<span class="wa-ok" title="WhatsApp gestuurd">WA ✓</span>' : '') + '<span class="p">' + esc(r.pax || '?') + ' pax</span>' + platChip(r.platform) + '<span class="ar">▶</span></summary>' +
       '<div class="tk-b">' + rows.map(function (x) { return '<div><span>' + x[0] + '</span><span>' + x[1] + '</span></div>'; }).join('') +
+      (tel ? '<div class="tk-wa"><span>WhatsApp</span><button type="button" class="' + (wa ? 'on' : '') + '" data-act="tkwa:' + esc(wk) + '">' + (wa ? '✓ Gestuurd' : 'Nog niet gestuurd') + '</button></div>' : '') +
       '<div class="tk-boat"><span style="color:var(--mut)">Boot</span><select data-tkboat="' + esc(r.row) + '" data-naam="' + esc(r.naam) + '">' + opt('', 'Nog niet ingedeeld', r.boot || '') + opt('ZAZA', 'ZAZA', r.boot === 'ZAZA' ? 'ZAZA' : '') + opt('Mosi Jo', 'Mosi Jo', /mosi/i.test(r.boot || '') ? 'Mosi Jo' : '') + '</select></div>' +
-      (tel || r.email ? '<div class="tk-act">' + (tel ? '<a href="tel:+' + esc(tel) + '">Bellen</a><a class="wa" target="_blank" rel="noopener" href="' + esc(waTicket(r, tel, en)) + '">WhatsApp</a>' : '') + (r.email ? '<a target="_blank" rel="noopener" href="' + esc(mailTicket(r, en)) + '">E-mail</a>' : '') + '</div>' : '') +
+      (tel || r.email ? '<div class="tk-act">' + (tel ? '<a href="tel:+' + esc(tel) + '">Bellen</a><a class="wa" target="_blank" rel="noopener" data-tkwa="' + esc(wk) + '" href="' + esc(waTicket(r, tel, en)) + '">WhatsApp</a>' : '') + (r.email ? '<a target="_blank" rel="noopener" href="' + esc(mailTicket(r, en)) + '">E-mail</a>' : '') + '</div>' : '') +
       ((tel || r.email) && afgelopen(r.date) ? '<div class="tk-act">' + (tel ? '<a class="wa" target="_blank" rel="noopener" href="' + esc(waReview(tel, r.naam, en, REVIEW_CS)) + '">Review (WhatsApp)</a>' : '') + (r.email ? '<a target="_blank" rel="noopener" href="' + esc(mailReview(r.email, r.naam, en, REVIEW_CS)) + '">Review (e-mail)</a>' : '') + '</div>' : '') +
       '</div></details>';
   }
@@ -2140,6 +2154,8 @@ body{padding-top:env(safe-area-inset-top)}
     var i = a.indexOf(':'), k = i < 0 ? a : a.slice(0, i), v = i < 0 ? '' : a.slice(i + 1);
     switch (k) {
       case 'noop': return;
+      case 'tkwa':
+        setWa(v, !TK_WA[v]); render(); return;
       case 'cardopen':
         var ox = findItem(v); if (!ox) return;
         CV_PEOPLE = cardPeople(ox);
@@ -2387,6 +2403,9 @@ body{padding-top:env(safe-area-inset-top)}
     if (performance.now() < NOCLICK) { e.preventDefault(); e.stopPropagation(); return; }
     // ABC-logo linksboven: naar de inchecklijst (ABC Instappen)
     if (e.target.closest('header .logo, .mtop .logo')) { e.preventDefault(); location.href = 'crew.html'; return; }
+    // WhatsApp-bericht naar een losse-ticketgast geopend: meteen afvinken
+    var wl = e.target.closest('a[data-tkwa]');
+    if (wl) { var wk = wl.getAttribute('data-tkwa'); if (!TK_WA[wk]) { setWa(wk, true); setTimeout(render, 300); } return; }
     var el = e.target.closest('[data-act]');
     if (!el) return;
     if (el.tagName === 'A') return;
