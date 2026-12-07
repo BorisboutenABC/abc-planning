@@ -509,15 +509,25 @@ body{padding-top:env(safe-area-inset-top)}
 
   /* ---------- data ---------- */
   function rangeKey() { return grStart(S.anchor); }
+  /* buurmaanden op de achtergrond ophalen: één tegelijk, nooit tijdens opslaan of met het formulier open */
+  var CACHE_AT = {}, PF_QUEUE = [], PF_BUSY = false;
+  function busy() { return SAVING || S.panel === 'form'; }
   function prefetch(dateIso) {
     var k = grStart(dateIso);
-    if (CACHE[k] || !ABC.authValid()) return;
-    ABC.run().withSuccessHandler(function (d) { CACHE[k] = prep(d); try { localStorage.setItem('abc_' + k, JSON.stringify(d)); } catch (e) {} }).getData(k, add(k, 41));
+    if ((CACHE[k] && Date.now() - (CACHE_AT[k] || 0) < 10 * 60e3) || PF_QUEUE.indexOf(k) >= 0) return;
+    PF_QUEUE.push(k); pfNext();
+  }
+  function pfNext() {
+    if (PF_BUSY || !PF_QUEUE.length || !ABC.authValid()) return;
+    if (busy()) { setTimeout(pfNext, 4000); return; }
+    var k = PF_QUEUE.shift(); PF_BUSY = true;
+    var done = function () { PF_BUSY = false; setTimeout(pfNext, 300); };
+    ABC.run().withSuccessHandler(function (d) { CACHE[k] = prep(d); CACHE_AT[k] = Date.now(); try { localStorage.setItem('abc_' + k, JSON.stringify(d)); } catch (e) {} done(); }).withFailureHandler(done).getData(k, add(k, 41));
   }
 
   function load(force) {
     var gs = rangeKey(), ge = add(gs, 41);
-    if (!force && CACHE[gs]) { DATA = CACHE[gs]; render(); return; }
+    if (!force && CACHE[gs] && Date.now() - (CACHE_AT[gs] || 0) < 120000) { DATA = CACHE[gs]; render(); return; }
     DATA = CACHE[gs] || null;
     if (!DATA) { try { var ls = localStorage.getItem('abc_' + gs); if (ls) DATA = prep(JSON.parse(ls)); } catch (e) {} }
     LOADING = true;
@@ -527,11 +537,13 @@ body{padding-top:env(safe-area-inset-top)}
     ABC.run()
       .withSuccessHandler(function (d) {
         LOADING = false; ERR = null;
-        CACHE[gs] = prep(d);
-        try { localStorage.setItem('abc_' + gs, JSON.stringify(d)); } catch (e) {}
         LOADED_AT = Date.now();
-        if (force || !SEASON || !SEASON.at || Date.now() - SEASON.at > 5 * 60e3) loadSeason();
-        prefetch(addMonths(S.anchor, 1)); prefetch(addMonths(S.anchor, -1));
+        // intussen iets opgeslagen? Dan is deze data al verouderd: de controle na het opslaan haalt de juiste op.
+        if (SAVING) { render(); return; }
+        CACHE[gs] = prep(d); CACHE_AT[gs] = Date.now();
+        try { localStorage.setItem('abc_' + gs, JSON.stringify(d)); } catch (e) {}
+        if (!SEASON || !SEASON.at || Date.now() - SEASON.at > 5 * 60e3) setTimeout(loadSeason, 600);
+        setTimeout(function () { prefetch(addMonths(S.anchor, 1)); prefetch(addMonths(S.anchor, -1)); }, 1500);
         if (rangeKey() === gs) DATA = CACHE[gs];
         if (S.panel === 'form') return;
         render();
@@ -546,6 +558,7 @@ body{padding-top:env(safe-area-inset-top)}
 
   /* hapjes besteld: bewaard als '✓ besteld' achter de hapjes in de sheet (kolom Hapjes) */
   var HAP_RE = /\s*[✓✔]\s*besteld\s*$/i, HAP_MARK = ' ✓ besteld';
+  var NOHOST = 'Geen host', NOHOST_RE = /^(geen(\s*host)?|-|n\.?v\.?t\.?)$/i;
   function hapBase(h) { return String(h || '').replace(HAP_RE, '').trim(); }
   function hapWith(h, ok) { var b = hapBase(h); return b && ok ? b + HAP_MARK : b; }
   function prep(d) {
@@ -577,7 +590,11 @@ body{padding-top:env(safe-area-inset-top)}
       t.noPhone = !t.phone;
       t.hapjesOk = HAP_RE.test(t.hapjes || '');
       t.hapjes = hapBase(t.hapjes);
-      t.noHost = !String(t.host || '').trim();
+      // 'Geen host' in de sheet = bewust geen host nodig: telt als geregeld, geen uitroepteken
+      var hr = String(t.host || '').trim();
+      t.hostNone = NOHOST_RE.test(hr);
+      if (t.hostNone) { t.hostRaw = hr; t.host = ''; }
+      t.noHost = !hr;
       t.hapTodo = t.hapjes ? !t.hapjesOk : hapMissing(t);
       t.warn = t.noSkipper || !!t.conflict || (t.upcoming && (t.noHost || t.hapTodo));
       t.alfPriv = !!t.source || /light ?festival|\balf\b/i.test(t.notes + ' ' + t.klantRaw);
@@ -733,7 +750,7 @@ body{padding-top:env(safe-area-inset-top)}
   function warnWhy(t) {
     var w = [];
     if (t.noSkipper) w.push('geen schipper');
-    if (t.upcoming && t.noHost) w.push('geen host');
+    if (t.upcoming && t.noHost) w.push('host nog indelen');
     if (t.upcoming && t.hapTodo) w.push(t.hapjes ? 'hapjes nog bestellen' : 'hapjes genoemd maar niet ingevuld');
     if (t.conflict) w.push('bootconflict');
     return w.length ? 'Let op: ' + w.join(', ') : 'Let op';
@@ -742,7 +759,7 @@ body{padding-top:env(safe-area-inset-top)}
     var f = [];
     if (t.status !== 'Bevestigd') f.push(chip(t.status, ['#FDEBD3', '#7A4508']));
     if (t.noSkipper) f.push(chip('Geen schipper', ['#FBE3DF', '#8A2A1C']));
-    if (t.noHost && t.upcoming) f.push(chip('Geen host', ['#E6E8F8', '#2E3A86']));
+    if (t.noHost && t.upcoming) f.push(chip('Host nog indelen', ['#E6E8F8', '#2E3A86']));
     if (t.conflict) f.push(chip('Bootconflict', ['#FDEBD3', '#7A4508']));
     if (t.noPhone) f.push(chip('Geen tel.', ['#EFE8DD', '#5A5146']));
     if (t.hapTodo && t.upcoming) f.push(chip(t.hapjes ? 'Hapjes bestellen' : 'Hapjes invullen', ['#FDEBD3', '#8A4513']));
@@ -1072,7 +1089,7 @@ body{padding-top:env(safe-area-inset-top)}
         ['VAART', 'Light Festival — losse tickets'],
         ['BOOT', t.boat || '—'],
         ['SCHIPPER', t.schipper ? proper(t.schipper) : 'Nog niet ingedeeld'],
-        ['HOST', t.host ? proper(t.host) : 'Nog niet ingedeeld'],
+        ['HOST', t.host ? proper(t.host) : (t.hostNone ? 'Geen host' : 'Nog niet ingedeeld')],
         ['GASTEN', t.pax ? t.pax + ' personen op deze boot' : (t.cap ? t.booked + ' van ' + t.cap + ' verkocht (totaal)' : '—')],
         ['OPSTAP', t.opstap, locLink(t.opstap)]
       ].filter(function (r) { return r[1]; }) : [
@@ -1346,7 +1363,7 @@ body{padding-top:env(safe-area-inset-top)}
         datum: t.date, start: t.start, end: t.end, naam: t.naamRaw, tel: t.phone ? '+' + t.phone : '', pax: t.pax || '',
         drank: t.drankRaw, hapjes: t.hapjes, opstap: t.opstap, afstap: t.afstap,
         boot: /zaza/i.test(t.boatRaw) ? 'ZAZA' : (/mosi/i.test(t.boatRaw) ? 'Mosi Jo' : String(t.boatRaw || '').trim()),
-        schipper: t.schipper, host: t.host || '', status: /^\s*optie\b/i.test(t.notes) ? 'Optie' : 'Bevestigd',
+        schipper: t.schipper, host: t.hostNone ? NOHOST : (t.host || ''), status: /^\s*optie\b/i.test(t.notes) ? 'Optie' : 'Bevestigd',
         notes: t.notes.replace(/^OPTIE\s*·?\s*/i, ''), en: /\bEN\b/.test(t.klantRaw), betaald: !!t.paid, hapok: !!t.hapjesOk
       };
     }
@@ -1372,7 +1389,7 @@ body{padding-top:env(safe-area-inset-top)}
     var sk = (DATA ? DATA.raw.schippers : []).map(function (s) { return s.naam; });
     if (v.schipper && sk.map(function (x) { return x.toLowerCase(); }).indexOf(v.schipper.toLowerCase()) < 0) sk.push(v.schipper);
     var hs = (DATA ? (DATA.raw.hosts || []) : []).map(function (s) { return s.naam; });
-    if (v.host && hs.map(function (x) { return x.toLowerCase(); }).indexOf(v.host.toLowerCase()) < 0) hs.push(v.host);
+    if (v.host && !NOHOST_RE.test(v.host) && hs.map(function (x) { return x.toLowerCase(); }).indexOf(v.host.toLowerCase()) < 0) hs.push(v.host);
     var dr = DRANK.slice(); if (v.drank && dr.indexOf(v.drank) < 0) dr.push(v.drank);
     var locs = (DATA ? DATA.raw.locaties : []).map(function (l) { return '<option value="' + esc(l.naam) + '"></option>'; }).join('');
     var hap = HAPJES.map(function (h) { return '<option value="' + esc(h) + '"></option>'; }).join('');
@@ -1397,7 +1414,7 @@ body{padding-top:env(safe-area-inset-top)}
       locField('afstap', 'Afstap', v.afstap, h) +
       '<label class="' + h + '"><span>Boot</span><select name="boot">' + opt('', 'Nog kiezen', v.boot) + opt('ZAZA', 'Zaza', v.boot) + opt('Mosi Jo', 'Mosi Jo', v.boot) + (v.boot && !/zaza|mosi/i.test(v.boot) && v.boot !== 'Henk Bootcafé' ? opt(v.boot, v.boot + ' (huur)', v.boot) : '') + opt('Henk Bootcafé', 'Henk Bootcafé (huur)', v.boot) + '</select></label>' +
       '<label class="' + h + '"><span>Schipper</span><select name="schipper">' + opt('', 'Nog indelen', v.schipper) + sk.map(function (n) { return opt(n, n, (v.schipper || '').toLowerCase() === n.toLowerCase() ? n : ''); }).join('') + '</select></label>' +
-      '<label class="' + h + '"><span>Host</span><select name="host">' + opt('', 'Geen host', v.host || '') + hs.map(function (n) { return opt(n, n, (v.host || '').toLowerCase() === n.toLowerCase() ? n : ''); }).join('') + '</select></label>' +
+      '<label class="' + h + '"><span>Host</span><select name="host">' + opt('', 'Nog indelen', v.host || '') + opt(NOHOST, 'Geen host (niet nodig)', NOHOST_RE.test(v.host || '') ? NOHOST : '') + hs.filter(function (n) { return !NOHOST_RE.test(n); }).map(function (n) { return opt(n, n, (v.host || '').toLowerCase() === n.toLowerCase() ? n : ''); }).join('') + '</select></label>' +
       '<label class="w"><span>Status</span><select name="status">' + opt('Bevestigd', 'Bevestigd', v.status) + opt('Optie', 'Optie', v.status) + '</select></label>' +
       '<label class="ck"><input type="checkbox" name="betaald"' + (v.betaald ? ' checked' : '') + '><span>Betaald</span></label>' +
       '<label class="w"><span>Bijzonderheden</span><input type="text" name="notes" placeholder="Bijv. verwarming, versiering, cash" value="' + esc(v.notes) + '"></label>' +
@@ -1714,6 +1731,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
   function loadSeason() {
     if (SEASON_LOADING || !ABC.authValid()) return;
+    if (SAVING) { setTimeout(loadSeason, 4000); return; }
     var T = todayIso();
     if (T > SEASON_END) { SEASON = { list: [] }; return; }
     SEASON_LOADING = true;
@@ -2055,7 +2073,7 @@ body{padding-top:env(safe-area-inset-top)}
     return '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><div class="m12">' + esc(dayMonth(t.date)) + ' · ' + esc(t.timeLabel) + '</div><div class="sg" style="font-weight:700;font-size:24px">' + esc(t.name) + langTag(t) + '</div><div style="margin-top:6px">' + statusChip(t) + '</div></div>' + '<button class="x" style="width:40px;height:40px" data-act="close" aria-label="Sluiten">×</button></div>' +
       '<div class="tiles"><div class="tile"><div class="l">Gasten</div><div class="v" style="font-size:17px">' + (t.pax || '—') + '</div></div><div class="tile"><div class="l">Boot</div><div class="v" style="font-size:17px">' + esc(BOAT[bk(t)].label) + '</div></div>' +
       '<div class="tile"><div class="l">Drank</div><div class="v2">' + esc(drankLabel(t)) + '</div></div>' + hapTile(t) + '</div>' +
-      '<div class="rows"><div><span>Opstap</span>' + locHtml(t.opstap) + '</div><div><span>Afstap</span>' + locHtml(t.afstap) + '</div><div><span>Weer</span><span>' + esc(wxTripText(t)) + '</span></div><div><span>Schipper</span><span>' + esc(t.schipper || 'Nog niet ingedeeld') + '</span></div>' + (t.host ? '<div><span>Host</span><span>' + esc(t.host) + '</span></div>' : '') + '<div><span>Telefoon</span>' + (t.phone ? '<a target="_top" href="tel:+' + esc(t.phone) + '">+' + esc(t.phone) + '</a>' : '<span>Ontbreekt</span>') + '</div>' + (t.source ? '<div><span>Bron</span><span>' + esc(t.source) + '</span></div>' : '') + '</div>' +
+      '<div class="rows"><div><span>Opstap</span>' + locHtml(t.opstap) + '</div><div><span>Afstap</span>' + locHtml(t.afstap) + '</div><div><span>Weer</span><span>' + esc(wxTripText(t)) + '</span></div><div><span>Schipper</span><span>' + esc(t.schipper || 'Nog niet ingedeeld') + '</span></div>' + (t.host ? '<div><span>Host</span><span>' + esc(t.host) + '</span></div>' : (t.hostNone ? '<div><span>Host</span><span>Geen host nodig</span></div>' : '')) + '<div><span>Telefoon</span>' + (t.phone ? '<a target="_top" href="tel:+' + esc(t.phone) + '">+' + esc(t.phone) + '</a>' : '<span>Ontbreekt</span>') + '</div>' + (t.source ? '<div><span>Bron</span><span>' + esc(t.source) + '</span></div>' : '') + '</div>' +
       '<div class="nbox">' + esc(t.notes || '—') + '</div>' +
       conflictBox(t) +
       waButtons(t).replace(/class="abtn/g, 'style="padding:14px;font-size:14px" class="abtn') +
@@ -2268,7 +2286,7 @@ body{padding-top:env(safe-area-inset-top)}
       case 'skipper': S.skipper = S.skipper === v ? null : v; render(); return;
       case 'problems': S.problems = !S.problems; render(); return;
       case 'mmonth': S.mMonth = !S.mMonth; render(); return;
-      case 'refresh': CACHE = {}; ERR = null; load(true); return;
+      case 'refresh': CACHE = {}; CACHE_AT = {}; if (SEASON) SEASON.at = 0; ERR = null; load(true); return;
       case 'login':
         timed(ABC.signIn(), 90000).then(function () { ERR = null; CACHE = {}; load(true); }, function (e) { ERR = 'AUTH'; render(); toast(e.message); });
         return;
@@ -2477,6 +2495,7 @@ body{padding-top:env(safe-area-inset-top)}
     if (problem) { showFormErr(problem); return; }
     var ed = S.editing;
     if (ed) { f.id = ed.id; f.origKlant = ed.klantRaw; }
+    var moved = !ed || ed.date !== f.datum || (ed.start || '') !== f.start || (ed.end || '') !== f.end || String(ed.boatRaw || '').trim().toLowerCase() !== String(f.boot || '').trim().toLowerCase();
     if (!ABC.authValid()) { showFormErr('Je bent uitgelogd. Tik bovenaan op "Inloggen met Google" en sla daarna opnieuw op.'); return; }
     // Snel opslaan: formulier meteen dicht en de wijziging meteen zichtbaar; de sheet wordt op de achtergrond bijgewerkt.
     SAVING = true; FORM_ERR = null; FORM_DRAFT = null;
@@ -2499,7 +2518,7 @@ body{padding-top:env(safe-area-inset-top)}
       .then(function (res) {
         SAVING = false;
         toast('Opgeslagen');
-        verifySaved(f, res, grStart(res.datum), 0);
+        verifySaved(f, res, grStart(res.datum), 0, moved);
       })
       .catch(function (err) {
         // mislukt: formulier terug met wat je had ingevuld
@@ -2525,10 +2544,10 @@ body{padding-top:env(safe-area-inset-top)}
     if (DATA && DATA.raw && DATA.raw.trips) { DATA.raw.trips.forEach(put); DATA = prep(DATA.raw); }
   }
   /* controle op de achtergrond: staat alles echt zo in de sheet? */
-  function verifySaved(f, res, gs, tries) {
+  function verifySaved(f, res, gs, tries, moved) {
     timed(rpc('getData', [gs, add(gs, 41)]), 45000).then(function (d) {
       var fresh = prep(d);
-      CACHE = {}; CACHE[gs] = fresh; LOADED_AT = Date.now();
+      CACHE = {}; CACHE_AT = {}; CACHE[gs] = fresh; CACHE_AT[gs] = Date.now(); LOADED_AT = Date.now();
       try { localStorage.setItem('abc_' + gs, JSON.stringify(d)); } catch (x) { /* */ }
       var t = fresh.trips.filter(function (x) { return x.id === res.id; })[0], miss = [];
       if (!t) miss.push('de tocht zelf');
@@ -2536,18 +2555,18 @@ body{padding-top:env(safe-area-inset-top)}
         if ((t.opstap || '') !== (f.opstap || '')) miss.push('opstap');
         if ((t.afstap || '') !== (f.afstap || '')) miss.push('afstap');
         if ((t.schipper || '').toLowerCase() !== (f.schipper || '').toLowerCase()) miss.push('schipper');
-        if (f.host !== undefined && (t.host || '').toLowerCase() !== (f.host || '').toLowerCase()) miss.push('host');
+        if (f.host !== undefined && (t.hostNone ? NOHOST : (t.host || '')).toLowerCase() !== (NOHOST_RE.test(f.host || '') ? NOHOST : (f.host || '')).toLowerCase()) miss.push('host');
         if ((t.start || '') !== (f.start || '')) miss.push('tijd');
         if (t.naamRaw.toLowerCase().indexOf(f.naam.toLowerCase()) < 0) miss.push('klant');
       }
       LOADING = false; ERR = null;
       if (grStart(S.anchor) === gs) DATA = fresh;
-      loadSeason(); // overlapcontrole meteen bijwerken
+      if (moved) loadSeason(); // overlapcontrole alleen als datum, tijd of boot veranderde
       if (S.panel !== 'form') render();
       if (miss.length) toast('Let op: bij ' + f.naam + ' is niet alles goed opgeslagen (' + miss.join(', ') + '). Controleer de tocht.', 9000);
       else toast('Opgeslagen en gecontroleerd in de sheet');
     }, function () {
-      if (tries < 1) { setTimeout(function () { verifySaved(f, res, gs, tries + 1); }, 3000); return; }
+      if (tries < 1) { setTimeout(function () { verifySaved(f, res, gs, tries + 1, moved); }, 3000); return; }
       LOADING = false; if (S.panel !== 'form') render();
       toast('Opgeslagen, maar controleren lukte niet. Ververs de planning even.', 7000);
     });
@@ -2607,9 +2626,9 @@ body{padding-top:env(safe-area-inset-top)}
   });
   function maybeRefresh() {
     if (!ABC.authValid()) { if (DATA && ERR !== 'AUTH') { ERR = 'AUTH'; render(); } return; }
-    if (document.hidden || S.panel === 'form' || LOADING) return;
+    if (document.hidden || busy() || LOADING) return;
     loadWeather();
-    if (Date.now() - LOADED_AT > 60000) { CACHE = {}; load(true); }
+    if (Date.now() - LOADED_AT > 90000) load(true);
   }
   // Sessie verlopen? Bij de eerste tik stil opnieuw inloggen (Google-venster sluit vanzelf).
   var lastAuto = 0;
