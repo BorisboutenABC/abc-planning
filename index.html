@@ -36,6 +36,10 @@ a{color:var(--zaza)}a:hover{color:#133E42}
 .pills{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto}
 .pill{border:1px solid var(--bd);border-radius:999px;padding:8px 13px;background:var(--card);color:#3D362D;font-size:13px;font-weight:600}
 .pill.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.hals{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.hal{border:1px solid #F0B8AE;border-radius:999px;padding:8px 13px;background:#FBE3DF;color:#8A2A1C;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
+.hal.soft{background:#FDEBD3;border-color:#F2CD9C;color:#7A4508}
+.hal.on{background:#8A2A1C;border-color:#8A2A1C;color:#fff}
 .btn-new{border:0;border-radius:999px;padding:9px 16px;background:var(--mosi);color:var(--card);font-size:13px;font-weight:700}
 .alert{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-radius:16px;padding:10px 16px;background:#FBE3DF;color:#8A2A1C;font-size:13px;font-weight:600}
 .alert button{border:0;border-radius:999px;padding:6px 12px;background:var(--card);color:#8A2A1C;font-size:12px;font-weight:700}
@@ -1713,13 +1717,13 @@ body{padding-top:env(safe-area-inset-top)}
     if (ERR === 'AUTH') return '<div class="errbar"><span>Je bent uitgelogd. Je ziet de laatst geladen planning.</span><button data-act="login">Inloggen met Google</button></div>';
     return ERR ? '<div class="errbar"><span>Kon de planning niet laden: ' + esc(ERR) + '</span><button data-act="refresh">Opnieuw</button></div>' : '';
   }
-  function hdrAgenda() {
+  function hdrAgenda(al) {
     function pill(k, l) {
       var on = k === 'all' ? (S.filter === 'all' && !S.boat && !S.skipper && !S.problems) : S.filter === k;
       return '<button class="pill' + (on ? ' on' : '') + '" data-act="filter:' + k + '">' + l + '</button>';
     }
     return '<header class="card hdr"><div class="brand"><div class="logo">ABC</div><span class="sg brand-t">Agenda</span></div>' +
-      '<div class="pills">' + pill('all', 'Alle boten') + pill('schippers', 'Schippers') + pill('alf', 'Light Festival') + pill('offertes', 'Offertes') + pill('onbetaald', 'Onbetaald') + '</div>' +
+      '<div class="pills">' + pill('all', 'Alle boten') + pill('schippers', 'Schippers') + pill('alf', 'Light Festival') + pill('offertes', 'Offertes') + pill('onbetaald', 'Onbetaald') + '</div>' + (al || '') +
       '<button class="btn-new" data-act="new">+ Nieuwe tocht</button></header>';
   }
 
@@ -1786,6 +1790,24 @@ body{padding-top:env(safe-area-inset-top)}
         return '<button data-act="seasongo:' + esc(c.type === 'alf' ? c.alf.id : c.c.a.id) + '|' + esc(c.date) + '"><b>' + (c.type === 'alf' ? 'Losse tickets' : 'Privé') + '</b>' + esc(seasonText(c)) + '</button>';
       }).join('') + (nA ? '<div class="ovl-tip">Tip: open de shift en zet de boot onder Boten &amp; crew op <b>Privé</b>. Dan gaat de capaciteit omlaag en sluit de verkoop als hij vol is.</div>' : '') + '</div>' : '') +
       '</div>';
+  }
+  /* desktop: meldingen als rode knoppen in de kopbalk i.p.v. losse balken */
+  function hdrAlerts(confs, noSk) {
+    var h = '';
+    if (SEASON && SEASON.list.length) {
+      var nA = SEASON.list.filter(function (c) { return c.type === 'alf'; }).length, nP = SEASON.list.length - nA, hd = [];
+      if (nA) hd.push(plural(nA, 'overlap', 'overlappen') + ' privé ↔ tickets');
+      if (nP) hd.push(plural(nP, 'dubbele privéboeking', 'dubbele privéboekingen'));
+      h += '<button class="hal' + (nA ? '' : ' soft') + (SEASON_OPEN ? ' on' : '') + '" data-act="season" title="' + (SEASON_OPEN ? 'Verberg' : 'Bekijk') + '">⚠ ' + esc(hd.join(' · ')) + '</button>';
+    }
+    if (DATA && (confs.length || noSk || S.problems)) {
+      var p = [];
+      if (confs.length) p.push(plural(confs.length, 'planningsconflict', 'planningsconflicten'));
+      if (noSk) p.push(plural(noSk, 'tocht', 'tochten') + ' zonder schipper');
+      var tip = confs.map(function (c) { return confText(c, false); }).join('; ');
+      h += '<button class="hal' + (S.problems ? ' on' : '') + '" data-act="problems" title="' + esc((tip ? tip + ' — ' : '') + (S.problems ? 'Toon alles' : 'Toon alleen problemen')) + '">' + esc(p.length ? p.join(' · ') : 'Geen problemen') + (S.problems ? ' · toon alles' : '') + '</button>';
+    }
+    return h ? '<div class="hals">' + h + '</div>' : '';
   }
   function alertBar(confs, noSk) {
     if (!confs.length && !noSk && !S.problems) return '';
@@ -1911,7 +1933,7 @@ body{padding-top:env(safe-area-inset-top)}
     var title = S.view === 'day' ? longDate(a) : cap(NL_MON[mi(a)]) + ' ' + yr(a);
     var body = !DATA ? '<div class="boot" style="min-height:300px"><div class="spin"></div>Planning laden…</div>' : (S.view === 'day' ? dayList(a) : calHtml());
     var rp = DATA ? rightPanel(mT, 'agenda') : null;
-    return '<div class="wrap"><div class="inner">' + hdrAgenda() + errBar() + seasonBar() + (DATA ? alertBar(confs, noSk) : '') +
+    return '<div class="wrap"><div class="inner">' + hdrAgenda(hdrAlerts(confs, noSk)) + errBar() + (SEASON_OPEN ? seasonBar() : '') +
       '<div class="cols">' + aside + '<main class="main">' + toolbar(title) + body + '</main>' +
       (rp ? '<section class="det">' + rp + '</section>' : '') + '</div></div></div>' +
       (S.dayPop && DATA ? dayPopHtml(S.dayPop) : '');
