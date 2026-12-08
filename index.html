@@ -140,7 +140,7 @@ a{color:var(--zaza)}a:hover{color:#133E42}
 .av{width:40px;height:40px;border-radius:12px;background:#E9A06A;color:var(--card);display:flex;align-items:center;justify-content:center;font-weight:700;text-transform:uppercase;flex:none}
 .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .tri>div{padding:12px;text-align:center;border-right:1px solid var(--line)}.tri>div:last-child{border-right:0}
-.tv{font-weight:700;font-size:21px}.det-time{font-weight:700;font-size:17px;margin-top:2px}.tl{font-size:10px;letter-spacing:.08em;color:var(--mut)}
+.tv{font-weight:700;font-size:21px}.det-time{font-weight:700;font-size:17px;margin-top:2px}.tlb{font-size:10px;letter-spacing:.08em;color:var(--mut)}
 .det-b{background:var(--soft);padding:12px;display:flex;flex-direction:column;gap:10px}
 .box{border-radius:16px;padding:14px}
 .box.blue{background:#E7EEF9}.box.white{background:var(--card)}
@@ -426,6 +426,31 @@ body{padding-top:env(safe-area-inset-top)}
 }
 @media (min-width:1000px) and (max-width:1380px){
   .cols:has(.det) .aside{display:none}
+}
+/* desktop: detailpaneel compact, zodat een tocht zonder scrollen in beeld past */
+@media (min-width:1000px){
+  .det .who{display:none}
+  .det .det-h{padding:10px 12px 8px;align-items:flex-start}
+  .det .det-t{font-size:17px}
+  .det .det-m{margin-top:3px;gap:4px}
+  .det .x{width:28px;height:28px;font-size:15px}
+  .det .tri>div{padding:5px 6px}
+  .det .tv{font-size:16px}
+  .det .det-time{font-size:14px;margin-top:0}
+  .det .det-b{padding:8px;gap:6px}
+  .det .box{padding:8px 10px;border-radius:12px}
+  .det .bh{font-size:10px;margin-bottom:4px}
+  .det .g2{gap:5px 10px;font-size:12.5px}
+  .det .kl{font-size:9.5px}
+  .det .notes{font-size:12.5px;line-height:1.4;margin-top:5px}
+  .det .notes.leeg,.det .box.white .dup{display:none}
+  .det .cat-t{font-size:13px}.det .cat-s{font-size:12px;margin-top:0}
+  .det .hapck{padding:3px 9px 3px 4px;font-size:12px}
+  .det .ci{width:26px;height:26px;font-size:12px}
+  .det .crew .b{font-size:13px}
+  .det .sbtn{padding:5px 10px}
+  .det .acts{gap:6px}
+  .det .abtn{padding:7px 8px;border-radius:10px;font-size:12px}
 }
 </style>
 </head>
@@ -1652,7 +1677,7 @@ body{padding-top:env(safe-area-inset-top)}
     if (t.kind === 'alf') return alfDetail(t);
     return '<div class="det-h"><div><div class="sg det-t">' + esc(t.name) + langTag(t) + '</div><div class="det-m">' + statusChip(t) + '<span class="m12">' + esc(longDate(t.date)) + '</span></div></div>' + xbtn() + '</div>' +
       '<div class="who"><div class="av">' + esc(initials(t.name)) + '</div><div><div class="b">' + esc(t.name) + '</div><div class="m12">' + esc(t.source || 'Planning') + '</div></div></div>' +
-      '<div class="tri"><div><div class="tv">' + esc(t.start || '—') + '</div><div class="tl">START</div></div><div><div class="tv">' + (t.pax || '—') + '</div><div class="tl">GASTEN</div></div><div><div class="tv">' + esc(duration(t)) + '</div><div class="tl">DUUR</div></div></div>' +
+      '<div class="tri"><div><div class="tv">' + esc(t.start || '—') + '</div><div class="tlb">START</div></div><div><div class="tv">' + (t.pax || '—') + '</div><div class="tlb">GASTEN</div></div><div><div class="tv">' + esc(duration(t)) + '</div><div class="tlb">DUUR</div></div></div>' +
       '<div class="det-b">' +
       '<div class="box blue"><div class="bh">TOCHT</div><div class="g2">' +
       '<div><div class="kl">WANNEER</div><div class="kv">' + esc(NL_DOW_S[dow(t.date)] + ' ' + dn(t.date) + ' ' + NL_MON_S[mi(t.date)]) + '</div><div class="det-time">' + esc(t.timeLabel) + '</div></div>' +
@@ -1663,7 +1688,7 @@ body{padding-top:env(safe-area-inset-top)}
       '<div style="grid-column:1/-1"><div class="kl">WEER TIJDENS DE TOCHT</div><div class="kv">' + esc(wxTripText(t)) + '</div></div>' +
       '<div><div class="kl">CONTACT</div><div class="kv">' + (t.phone ? '<a target="_top" href="tel:+' + esc(t.phone) + '">+' + esc(t.phone) + '</a>' : 'Ontbreekt') + '</div></div>' +
       '</div></div>' +
-      '<div class="box white"><div class="bh">DRANK &amp; BIJZONDERHEDEN</div><div class="g2"><div><div class="kl">DRANK</div><div class="kv">' + esc(drankLabel(t)) + '</div></div><div><div class="kl">GASTEN</div><div class="kv">' + (t.pax || '—') + '</div></div></div><div class="notes">' + esc(t.notes || '—') + '</div></div>' +
+      '<div class="box white"><div class="bh">DRANK &amp; BIJZONDERHEDEN</div><div class="g2"><div><div class="kl">DRANK</div><div class="kv">' + esc(drankLabel(t)) + '</div></div><div class="dup"><div class="kl">GASTEN</div><div class="kv">' + (t.pax || '—') + '</div></div></div><div class="notes' + (t.notes ? '' : ' leeg') + '">' + esc(t.notes || '—') + '</div></div>' +
       catBox(t) +
       '<div class="box" style="background:' + (t.schipper ? '#E3F2E7' : '#FBE3DF') + '"><div class="bh" style="color:#2E5B3C">CREW</div><div class="crew"><div class="crew-l"><div class="ci">' + esc(t.schipper ? t.schipper.charAt(0).toUpperCase() : '?') + '</div><div><div class="b">' + esc(t.schipper || 'Nog niet ingedeeld') + '</div><div class="m12" style="color:#4A5A4E">Schipper' + (t.host ? ' · host: ' + esc(t.host) : '') + '</div></div></div><button class="sbtn" data-act="edit">' + (t.schipper ? 'Wijzigen' : 'Indelen') + '</button></div></div>' +
       conflictBox(t) + waButtons(t) + secButtons(t) +
