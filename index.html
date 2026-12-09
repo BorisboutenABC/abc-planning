@@ -431,6 +431,26 @@ body{padding-top:env(safe-area-inset-top)}
 @media (min-width:1000px) and (max-width:1380px){
   .cols:has(.det) .aside{display:none}
 }
+/* mobiel compacter */
+@media (max-width:999px){
+  .mwrap{gap:10px;padding-top:12px}
+  .mchips{gap:6px}.mchips button{padding:6px 10px}
+  .mwrap .ovl{margin:0}.mwrap .ovl .ovl-h{padding:9px 12px;font-size:13px}
+  .alert{padding:7px 12px;border-radius:12px}
+  .mdaybox{gap:10px!important}
+  .tcard,.alfc{padding:10px 12px;border-radius:14px}
+  .tc-name{font-size:16px;margin-top:3px}
+  .flags{margin-top:5px}
+  .mcard{padding:11px 12px;border-radius:14px}
+  .sheet{gap:8px;padding:12px 14px calc(18px + env(safe-area-inset-bottom))}
+  .tiles{gap:6px}.tile{padding:7px 10px;border-radius:11px}
+  .tile .l{font-size:10px}.tile .v2{font-size:13px}
+  .sheet .tile .v{font-size:16px!important}
+  .rows{padding:8px 12px;gap:5px;border-radius:12px}
+  .nbox{font-size:13px;line-height:1.4;padding:8px 10px;border-radius:11px}
+  .sheet .acts{gap:6px}
+  .sheet .abtn.ghost,.sheet .abtn.del{padding:9px;font-size:12.5px}
+}
 /* desktop: detailpaneel compact, zodat een tocht zonder scrollen in beeld past */
 @media (min-width:1000px){
   .det .who{display:none}
@@ -2065,7 +2085,9 @@ body{padding-top:env(safe-area-inset-top)}
     var top = '<div class="mtop"><div style="display:flex;align-items:center;gap:10px"><div class="logo">ABC</div><div><div class="sg" style="font-weight:700;font-size:17px">Planning</div><div class="m12">' +
       (S.mMonth ? cap(NL_MON[mi(cur)]) + ' ' + yr(cur) : 'Week ' + isoWeek(ws) + ' · ' + esc(weekRangeShort(ws))) + (LOADING ? ' · laden…' : '') + '</div></div></div>' +
       '<div class="mtop-r"><button class="mbtn r" data-act="nav:-1" aria-label="Vorige">‹</button><button class="mbtn r" data-act="nav:1" aria-label="Volgende">›</button><button class="mbtn' + (S.mMonth ? ' on' : '') + '" data-act="mmonth" aria-label="Maandoverzicht">Maand</button></div></div>';
+    var sz = SEASON && SEASON.list.length ? SEASON.list.filter(function (c) { return c.type === 'alf'; }).length : -1;
     var chips = '<div class="mchips">' +
+      (sz >= 0 ? '<button style="' + (SEASON_OPEN ? 'background:#8A2A1C;color:#fff' : (sz ? 'background:#FBE3DF;color:#8A2A1C' : 'background:#FDEBD3;color:#7A4508')) + '" data-act="season">⚠ ' + (sz ? plural(sz, 'overlap', 'overlappen') + ' tickets' : plural(SEASON.list.length, 'dubbele boeking', 'dubbele boekingen')) + '</button>' : '') +
       (noSk ? '<button style="background:#FBE3DF;color:#8A2A1C" data-act="problems">' + noSk + ' zonder schipper</button>' : '') +
       (confs.length ? '<button style="background:#FDEBD3;color:#7A4508" data-act="problems">' + plural(confs.length, 'bootconflict', 'bootconflicten') + '</button>' : '') +
       (nextAlf ? '<button style="background:#EEF0FB;color:#2E3A86" data-act="day:' + nextAlf.date + '">ALF ' + NL_DOW_S[dow(nextAlf.date)] + ' ' + nextAlf.booked + '/' + (nextAlf.cap || '?') + '</button>' : '') +
@@ -2112,18 +2134,18 @@ body{padding-top:env(safe-area-inset-top)}
     } else if (S.sel && findItem(S.sel)) {
       overlay = '<div class="ov" data-act="close"><div class="sheet" data-act="noop"><div class="grab"></div>' + sheetDetail(findItem(S.sel)) + '</div></div>';
     }
-    return '<div class="mwrap">' + top + errBar() + seasonBar() + chips + body + '</div>' +
+    return '<div class="mwrap">' + top + errBar() + chips + (SEASON_OPEN ? seasonBar() : '') + body + '</div>' +
       '<button class="fab" data-act="new" aria-label="Nieuwe tocht toevoegen">+ Nieuwe tocht</button>' + overlay;
   }
   function sheetDetail(t) {
     if (t.kind === 'alf') return alfDetail(t).replace('class="dpad"', 'class=""');
-    return '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><div class="m12">' + esc(dayMonth(t.date)) + ' · ' + esc(t.timeLabel) + '</div><div class="sg" style="font-weight:700;font-size:24px">' + esc(t.name) + langTag(t) + '</div><div style="margin-top:6px">' + statusChip(t) + '</div></div>' + '<button class="x" style="width:40px;height:40px" data-act="close" aria-label="Sluiten">×</button></div>' +
+    return '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><div class="m12">' + esc(dayMonth(t.date)) + ' · ' + esc(t.timeLabel) + '</div><div class="sg" style="font-weight:700;font-size:20px">' + esc(t.name) + langTag(t) + '</div><div style="margin-top:6px">' + statusChip(t) + '</div></div>' + '<button class="x" style="width:34px;height:34px" data-act="close" aria-label="Sluiten">×</button></div>' +
       '<div class="tiles"><div class="tile"><div class="l">Gasten</div><div class="v" style="font-size:17px">' + (t.pax || '—') + '</div></div><div class="tile"><div class="l">Boot</div><div class="v" style="font-size:17px">' + esc(BOAT[bk(t)].label) + '</div></div>' +
       '<div class="tile"><div class="l">Drank</div><div class="v2">' + esc(drankLabel(t)) + '</div></div>' + hapTile(t) + '</div>' +
       '<div class="rows"><div><span>Opstap</span>' + locHtml(t.opstap) + '</div><div><span>Afstap</span>' + locHtml(t.afstap) + '</div><div><span>Weer</span><span>' + esc(wxTripText(t)) + '</span></div><div><span>Schipper</span><span>' + esc(t.schipper || 'Nog niet ingedeeld') + '</span></div>' + (t.host ? '<div><span>Host</span><span>' + esc(t.host) + '</span></div>' : (t.hostNone ? '<div><span>Host</span><span>Geen host nodig</span></div>' : '')) + '<div><span>Telefoon</span>' + (t.phone ? '<a target="_top" href="tel:+' + esc(t.phone) + '">+' + esc(t.phone) + '</a>' : '<span>Ontbreekt</span>') + '</div>' + (t.source ? '<div><span>Bron</span><span>' + esc(t.source) + '</span></div>' : '') + '</div>' +
-      '<div class="nbox">' + esc(t.notes || '—') + '</div>' +
+      (t.notes ? '<div class="nbox">' + esc(t.notes) + '</div>' : '') +
       conflictBox(t) +
-      waButtons(t).replace(/class="abtn/g, 'style="padding:14px;font-size:14px" class="abtn') +
+      waButtons(t).replace(/class="abtn/g, 'style="padding:11px;font-size:13px" class="abtn') +
       '<div class="acts"><button class="abtn ghost" data-act="edit">' + (t.schipper ? 'Bewerken' : 'Schipper indelen') + '</button><a class="abtn ghost" href="' + esc(sheetLink(t)) + '" target="_blank" rel="noopener">Open in sheet</a></div>' + arcBtn(t) + delBtn(t);
   }
 
