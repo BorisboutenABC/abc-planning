@@ -571,38 +571,66 @@ body{padding-top:env(safe-area-inset-top)}
     if (busy()) { setTimeout(pfNext, 4000); return; }
     var k = PF_QUEUE.shift(); PF_BUSY = true;
     var done = function () { PF_BUSY = false; setTimeout(pfNext, 300); };
-    ABC.run().withSuccessHandler(function (d) { CACHE[k] = prep(d); CACHE_AT[k] = Date.now(); try { localStorage.setItem('abc_' + k, JSON.stringify(d)); } catch (e) {} done(); }).withFailureHandler(done).getData(k, add(k, 41));
+    timed(rpc('getData', [k, add(k, 41)]), 45000).then(function (d) { var js = JSON.stringify(d); RAW_JS[k] = js; CACHE[k] = prep(d); CACHE_AT[k] = Date.now(); try { localStorage.setItem('abc_' + k, js); } catch (e) {} done(); }, done);
   }
 
-  function load(force) {
+  var RAW_JS = {};   // per periode de laatst ontvangen sheet-data (tekst), om te zien of er echt iets veranderd is
+  function load(force, silent) {
     var gs = rangeKey(), ge = add(gs, 41);
     if (!force && CACHE[gs] && Date.now() - (CACHE_AT[gs] || 0) < 120000) { DATA = CACHE[gs]; render(); return; }
-    DATA = CACHE[gs] || null;
-    if (!DATA) { try { var ls = localStorage.getItem('abc_' + gs); if (ls) DATA = prep(JSON.parse(ls)); } catch (e) {} }
+    if (silent && (LOADING || !DATA)) return;
+    if (!silent) {
+      DATA = CACHE[gs] || null;
+      if (!DATA) { try { var ls = localStorage.getItem('abc_' + gs); if (ls) DATA = prep(JSON.parse(ls)); } catch (e) {} }
+    }
     LOADING = true;
-    if (force) { TK_FRESH = false; TK_ERR = null; }
-    render();
+    if (force && !silent) { TK_FRESH = false; TK_ERR = null; }
+    if (!silent) render();
     if (!ABC.authValid()) { ERR = 'AUTH'; LOADING = false; render(); return; }
-    ABC.run()
-      .withSuccessHandler(function (d) {
+    var seq = ++LOAD_SEQ;
+    // nooit eindeloos blijven wachten: anders blokkeert één hangend verzoek elke volgende verversing
+    timed(rpc('getData', [gs, ge]), 45000).then(function (d) {
+        if (seq !== LOAD_SEQ) return;
         LOADING = false; ERR = null;
         LOADED_AT = Date.now();
         // intussen iets opgeslagen? Dan is deze data al verouderd: de controle na het opslaan haalt de juiste op.
-        if (SAVING) { render(); return; }
-        CACHE[gs] = prep(d); CACHE_AT[gs] = Date.now();
-        try { localStorage.setItem('abc_' + gs, JSON.stringify(d)); } catch (e) {}
+        if (SAVING) { bgRender(); return; }
+        var js = JSON.stringify(d), same = RAW_JS[gs] === js && CACHE[gs];
+        RAW_JS[gs] = js;
+        if (!same) CACHE[gs] = prep(d);
+        CACHE_AT[gs] = Date.now();
+        if (!same) { try { localStorage.setItem('abc_' + gs, js); } catch (e) {} }
         if (!SEASON || !SEASON.at || Date.now() - SEASON.at > 5 * 60e3) setTimeout(loadSeason, 600);
         setTimeout(function () { prefetch(addMonths(S.anchor, 1)); prefetch(addMonths(S.anchor, -1)); }, 1500);
-        if (rangeKey() === gs) DATA = CACHE[gs];
-        if (S.panel === 'form') return;
-        render();
-      })
-      .withFailureHandler(function (e) {
+        if (rangeKey() !== gs) return;
+        var changed = DATA !== CACHE[gs];
+        DATA = CACHE[gs];
+        // stil verversen zonder wijziging: scherm niet opnieuw opbouwen (geen verspringen)
+        if (silent && !changed) return;
+        bgRender();
+      }, function (e) {
+        if (seq !== LOAD_SEQ) return;
         LOADING = false;
-        ERR = (e && e.message) || String(e);
+        if (silent && DATA) return;   // achtergrondverversing mislukt: gewoon de huidige planning laten staan
+        ERR = (e && e.auth) ? 'AUTH' : ((e && e.message) || String(e));
         render();
-      })
-      .getData(gs, ge);
+      });
+  }
+  var LOAD_SEQ = 0;
+  /* Scherm opnieuw opbouwen vanuit de achtergrond (verversen, weer, overlapcontrole).
+     Niet terwijl je een tocht invult, typt of aan het scrollen/tikken bent: dan later. */
+  var BG_PENDING = false, BG_TIMER = null, TOUCH_AT = 0;
+  function userBusy() {
+    if (S.panel === 'form') return true;
+    var a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+    return Date.now() - TOUCH_AT < 1500;
+  }
+  function bgRender() {
+    if (!userBusy()) { BG_PENDING = false; render(); return; }
+    BG_PENDING = true;
+    clearTimeout(BG_TIMER);
+    BG_TIMER = setTimeout(function () { if (BG_PENDING) bgRender(); }, 1600);
   }
 
   /* hapjes besteld: bewaard als '✓ besteld' achter de hapjes in de sheet (kolom Hapjes) */
@@ -954,7 +982,7 @@ body{padding-top:env(safe-area-inset-top)}
       });
       WX = d; WX_AT = Date.now();
       try { localStorage.setItem('abc_wx', JSON.stringify({ at: WX_AT, data: d })); } catch (e) { /* */ }
-      if (S.panel !== 'form') render();
+      bgRender();
     }).catch(function () {});
   }
   function wxSev(c) { return c >= 95 ? 6 : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 5 : (c >= 61 && c <= 67) || (c >= 80 && c <= 82) ? 4 : c >= 51 ? 3 : c === 45 || c === 48 ? 2 : c === 3 ? 1.5 : c >= 1 ? 1 : 0; }
@@ -1549,12 +1577,12 @@ body{padding-top:env(safe-area-inset-top)}
       var js = JSON.stringify(rows || []), old = null;
       try { old = localStorage.getItem('abc_tickets'); localStorage.setItem('abc_tickets', js); } catch (e) { /* */ }
       TICKETS = (rows || []).map(prepTicket);
-      if (js !== old) render();
+      if (js !== old) bgRender();
     }, function (e) {
       TK_LOADING = false; TK_FRESH = true;
       var m = (e && e.message) || String(e);
       TK_ERR = /getTickets|onbekend|unknown|not a function|is not defined/i.test(m) ? 'De namenlijst staat nog niet aan in de planning-koppeling (Apps Script).' : m;
-      render();
+      bgRender();
     });
   }
   function waNum(tel) {
@@ -1778,6 +1806,7 @@ body{padding-top:env(safe-area-inset-top)}
     out.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; });
     return { list: out, at: Date.now() };
   }
+  var SEASON_SIG = '';
   function loadSeason() {
     if (SEASON_LOADING || !ABC.authValid()) return;
     if (SAVING) { setTimeout(loadSeason, 4000); return; }
@@ -1791,7 +1820,8 @@ body{padding-top:env(safe-area-inset-top)}
       try { localStorage.setItem('abc_season', JSON.stringify({ d: d, at: Date.now() })); } catch (e) { /* */ }
       var nAlf = SEASON.list.filter(function (c) { return c.type === 'alf'; }).length;
       if (nAlf && was !== SEASON.list.length) toast('Let op: ' + plural(nAlf, 'overlap', 'overlappen') + ' tussen privévaart en losse tickets');
-      render();
+      if (was !== SEASON.list.length || JSON.stringify(SEASON.list.map(function (c) { return c.date + c.type; })) !== SEASON_SIG) bgRender();
+      SEASON_SIG = JSON.stringify(SEASON.list.map(function (c) { return c.date + c.type; }));
     }).withFailureHandler(function () { SEASON_LOADING = false; }).getData(T, SEASON_END);
   }
   function seasonText(c) {
@@ -2170,8 +2200,10 @@ body{padding-top:env(safe-area-inset-top)}
   function render() {
     S.mobile = window.innerWidth < 760;
     var app = document.getElementById('app');
-    var scroller = document.querySelector('.sheet');
-    var keep = scroller ? scroller.scrollTop : 0;
+    BG_PENDING = false;
+    // scrollposities bewaren, zodat het scherm niet verspringt als het opnieuw wordt opgebouwd
+    var keepWin = window.scrollY || document.documentElement.scrollTop || 0, keepBox = {};
+    ['.sheet', '.det', '.dpov'].forEach(function (q) { var b = document.querySelector(q); if (b) keepBox[q] = { top: b.scrollTop, html: b.firstElementChild ? b.firstElementChild.className + '|' + S.panel + '|' + S.sel : '' }; });
     if (!DATA && ERR === 'AUTH') {
       app.innerHTML = loginHtml();
       return;
@@ -2182,8 +2214,11 @@ body{padding-top:env(safe-area-inset-top)}
     }
     app.innerHTML = S.mobile ? mobileHtml() : (S.view === 'week' ? weekHtml() : monthHtml());
     navSync();
-    var sc = document.querySelector('.sheet');
-    if (sc && keep) sc.scrollTop = keep;
+    Object.keys(keepBox).forEach(function (q) {
+      var b = document.querySelector(q), k = keepBox[q];
+      if (b && k.top && (b.firstElementChild ? b.firstElementChild.className + '|' + S.panel + '|' + S.sel : '') === k.html) b.scrollTop = k.top;
+    });
+    if (keepWin && Math.abs((window.scrollY || 0) - keepWin) > 1) window.scrollTo(0, keepWin);
     var f = document.getElementById('tripForm');
     if (f) checkFormConflict(f);
   }
@@ -2615,9 +2650,9 @@ body{padding-top:env(safe-area-inset-top)}
   /* controle op de achtergrond: staat alles echt zo in de sheet? */
   function verifySaved(f, res, gs, tries, moved) {
     timed(rpc('getData', [gs, add(gs, 41)]), 45000).then(function (d) {
-      var fresh = prep(d);
-      CACHE = {}; CACHE_AT = {}; CACHE[gs] = fresh; CACHE_AT[gs] = Date.now(); LOADED_AT = Date.now();
-      try { localStorage.setItem('abc_' + gs, JSON.stringify(d)); } catch (x) { /* */ }
+      var fresh = prep(d), djs = JSON.stringify(d);
+      CACHE = {}; CACHE_AT = {}; RAW_JS = {}; CACHE[gs] = fresh; CACHE_AT[gs] = Date.now(); RAW_JS[gs] = djs; LOADED_AT = Date.now();
+      try { localStorage.setItem('abc_' + gs, djs); } catch (x) { /* */ }
       var t = fresh.trips.filter(function (x) { return x.id === res.id; })[0], miss = [];
       if (!t) miss.push('de tocht zelf');
       else {
@@ -2631,12 +2666,12 @@ body{padding-top:env(safe-area-inset-top)}
       LOADING = false; ERR = null;
       if (grStart(S.anchor) === gs) DATA = fresh;
       if (moved) loadSeason(); // overlapcontrole alleen als datum, tijd of boot veranderde
-      if (S.panel !== 'form') render();
+      bgRender();
       if (miss.length) toast('Let op: bij ' + f.naam + ' is niet alles goed opgeslagen (' + miss.join(', ') + '). Controleer de tocht.', 9000);
       else toast('Opgeslagen en gecontroleerd in de sheet');
     }, function () {
       if (tries < 1) { setTimeout(function () { verifySaved(f, res, gs, tries + 1, moved); }, 3000); return; }
-      LOADING = false; if (S.panel !== 'form') render();
+      LOADING = false; bgRender();
       toast('Opgeslagen, maar controleren lukte niet. Ververs de planning even.', 7000);
     });
   }
@@ -2693,12 +2728,21 @@ body{padding-top:env(safe-area-inset-top)}
       if (m !== wasMobile && S.panel !== 'form') { wasMobile = m; render(); }
     }, 150);
   });
-  function maybeRefresh() {
+  /* Wijzigingen van een ander apparaat (laptop ↔ telefoon) vanzelf binnenhalen:
+     elke 30 seconden zolang de app openstaat, en meteen als je de app weer opent.
+     Stil op de achtergrond: het scherm wordt alleen bijgewerkt als er echt iets veranderd is. */
+  var TK_AT = 0;
+  function maybeRefresh(minAge) {
     if (!ABC.authValid()) { if (DATA && ERR !== 'AUTH') { ERR = 'AUTH'; render(); } return; }
-    if (document.hidden || busy() || LOADING) return;
+    if (document.hidden || SAVING || LOADING) return;
     loadWeather();
-    if (Date.now() - LOADED_AT > 90000) load(true);
+    if (Date.now() - LOADED_AT > (minAge || 25000)) load(true, true);
+    if (TICKETS && Date.now() - TK_AT > 120000) { TK_AT = Date.now(); loadTickets(true); }
   }
+  document.addEventListener('pointerdown', function () { TOUCH_AT = Date.now(); }, true);
+  document.addEventListener('touchmove', function () { TOUCH_AT = Date.now(); }, { passive: true, capture: true });
+  window.addEventListener('scroll', function () { TOUCH_AT = Date.now(); }, { passive: true, capture: true });
+  document.addEventListener('focusout', function () { if (BG_PENDING) setTimeout(function () { if (BG_PENDING) bgRender(); }, 50); });
   // Sessie verlopen? Bij de eerste tik stil opnieuw inloggen (Google-venster sluit vanzelf).
   var lastAuto = 0;
   document.addEventListener('pointerdown', function (e) {
@@ -2708,12 +2752,15 @@ body{padding-top:env(safe-area-inset-top)}
     lastAuto = Date.now();
     ABC.signIn().then(function () { ERR = null; CACHE = {}; load(true); }, function () {});
   }, true);
-  document.addEventListener('visibilitychange', maybeRefresh);
-  window.addEventListener('focus', maybeRefresh);
-  setInterval(maybeRefresh, 5 * 60 * 1000);
+  function onReturn() { if (!document.hidden) maybeRefresh(5000); }
+  document.addEventListener('visibilitychange', onReturn);
+  window.addEventListener('focus', onReturn);
+  window.addEventListener('pageshow', onReturn);
+  window.addEventListener('online', onReturn);
+  setInterval(function () { maybeRefresh(); }, 30 * 1000);
 
   // test-haak (geen invloed op de web-app)
-  window.__abc = { S: S, prep: prep, setData: function (d) { DATA = prep(d); CACHE[rangeKey()] = DATA; }, render: render, act: act, waKlant: waKlant, waSchipper: waSchipper, findItem: findItem };
+  window.__abc = { busy: function () { return SAVING || userBusy(); }, S: S, prep: prep, setData: function (d) { DATA = prep(d); CACHE[rangeKey()] = DATA; }, render: render, act: act, waKlant: waKlant, waSchipper: waSchipper, findItem: findItem };
 
   wasMobile = window.innerWidth < 760;
   load(false);
@@ -2724,7 +2771,9 @@ body{padding-top:env(safe-area-inset-top)}
 if ('serviceWorker' in navigator) {
   // altijd de nieuwste versie: bij openen/terugkomen controleren, en zodra er een nieuwe is één keer herladen
   var swReloaded = false, hadCtrl = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadCtrl && !swReloaded) { swReloaded = true; location.reload(); } });
+  // nieuwe versie: herladen, maar nooit midden in het invullen of opslaan van een tocht
+  function swReload() { if (window.__abc && window.__abc.busy && window.__abc.busy()) { setTimeout(swReload, 5000); return; } location.reload(); }
+  navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadCtrl && !swReloaded) { swReloaded = true; swReload(); } });
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
       reg.update().catch(function () {});
