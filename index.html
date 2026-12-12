@@ -784,17 +784,25 @@ body{padding-top:env(safe-area-inset-top)}
       'Kind regards,' + N + 'Boris' + N + 'Amsterdam Boat Company';
   }
   function waReview(tel, naam, en, link) { return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(reviewMsg(naam, en, link, false)); }
+  /* E-mailconcept klaarzetten. Telefoon/tablet: mailto: (opent de Outlook-app / mail-app mét onderwerp en tekst).
+     Laptop: Outlook op het web (info@). De Outlook-weblink laat onderwerp/tekst soms vallen (na opnieuw inloggen
+     of als de telefoon hem doorstuurt naar de app) — daarom wordt de tekst bij elke tik ook naar het klembord gekopieerd. */
+  var MAIL_TOUCH = (function () { try { return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); } catch (e) { return false; } })();
+  function mailLink(to, subj, body) {
+    to = String(to || '').trim();
+    if (MAIL_TOUCH) return 'mailto:' + encodeURIComponent(to).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body);
+    return 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(to) + '&subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body);
+  }
+  function mailAttrs(href) { return 'href="' + esc(href) + '"' + (/^mailto:/.test(href) ? '' : ' target="_blank" rel="noopener"') + ' data-mail="1"'; }
   function mailReview(to, naam, en, link) {
-    return 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(String(to || '').trim()) +
-      '&subject=' + encodeURIComponent(en ? 'How was your trip with Amsterdam Boat Company?' : 'Hoe was jullie tocht met Amsterdam Boat Company?') +
-      '&body=' + encodeURIComponent(reviewMsg(naam, en, link, true));
+    return mailLink(to, en ? 'How was your trip with Amsterdam Boat Company?' : 'Hoe was jullie tocht met Amsterdam Boat Company?', reviewMsg(naam, en, link, true));
   }
   function reviewButtons(t) {
     if (!afgelopen(t.date)) return '';
     var naam = t.klantRaw.replace(PHONE_G, '').replace(/^\s*via\s+/i, '').trim(), link = reviewLink(t.opstap, false);
     return '<div class="acts">' +
       (t.phone ? '<a class="abtn ghost" href="' + esc(waReview(t.phone, naam, t.en, link)) + '" target="_blank" rel="noopener">Review vragen (WhatsApp)</a>' : '') +
-      '<a class="abtn ghost" href="' + esc(mailReview('', naam, t.en, link)) + '" target="_blank" rel="noopener">Review vragen (e-mail)</a></div>';
+      '<a class="abtn ghost" ' + mailAttrs(mailReview('', naam, t.en, link)) + '>Review vragen (e-mail)</a></div>';
   }
   var HOST_TIPS = 'Zorg dat je een uur van tevoren aanwezig bent bij Museum \'t Kromhout.\nLoop de checklist goed na en overleg met de schipper wie wat doet.\nKleed je warm aan en trek daaroverheen de blauwe jas met het ABC-logo.';
   function waSchipper(t, role) {
@@ -1641,8 +1649,7 @@ body{padding-top:env(safe-area-inset-top)}
       .replace('laat het ons dan even weten via dit nummer', 'bel of app ons dan even op +31 20 250 4425')
       .replace('let us know via this number', 'call or WhatsApp us on +31 20 250 4425');
     var subj = en ? 'Your Light Festival cruise with Amsterdam Boat Company' : 'Jullie Light Festival rondvaart met Amsterdam Boat Company';
-    /* opent een nieuwe mail in Outlook (info@amsterdamboatcompany.com) i.p.v. een mailprogramma op het apparaat */
-    return 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(String(r.email || '').trim()) + '&subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body);
+    return mailLink(r.email, subj, body);
   }
   function ticketRow(r) {
     var tel = waNum(r.telefoon), en = /EN/.test(r.whatsapp || '') || (!!tel && tel.indexOf('31') !== 0);
@@ -1663,8 +1670,8 @@ body{padding-top:env(safe-area-inset-top)}
       '<div class="tk-b">' + rows.map(function (x) { return '<div><span>' + x[0] + '</span><span>' + x[1] + '</span></div>'; }).join('') +
       (tel ? '<div class="tk-wa"><span>WhatsApp</span><button type="button" class="' + (wa ? 'on' : '') + '" data-act="tkwa:' + esc(wk) + '">' + (wa ? '✓ Gestuurd' : 'Nog niet gestuurd') + '</button></div>' : '') +
       '<div class="tk-boat"><span style="color:var(--mut)">Boot</span><select data-tkboat="' + esc(r.row) + '" data-naam="' + esc(r.naam) + '">' + opt('', 'Nog niet ingedeeld', r.boot || '') + opt('ZAZA', 'ZAZA', r.boot === 'ZAZA' ? 'ZAZA' : '') + opt('Mosi Jo', 'Mosi Jo', /mosi/i.test(r.boot || '') ? 'Mosi Jo' : '') + '</select></div>' +
-      (tel || r.email ? '<div class="tk-act">' + (tel ? '<a href="tel:+' + esc(tel) + '">Bellen</a><a class="wa" target="_blank" rel="noopener" data-tkwa="' + esc(wk) + '" href="' + esc(waTicket(r, tel, en)) + '">WhatsApp</a>' : '') + (r.email ? '<a target="_blank" rel="noopener" href="' + esc(mailTicket(r, en)) + '">E-mail</a>' : '') + '</div>' : '') +
-      ((tel || r.email) && afgelopen(r.date) ? '<div class="tk-act">' + (tel ? '<a class="wa" target="_blank" rel="noopener" href="' + esc(waReview(tel, r.naam, en, REVIEW_CS)) + '">Review (WhatsApp)</a>' : '') + (r.email ? '<a target="_blank" rel="noopener" href="' + esc(mailReview(r.email, r.naam, en, REVIEW_CS)) + '">Review (e-mail)</a>' : '') + '</div>' : '') +
+      (tel || r.email ? '<div class="tk-act">' + (tel ? '<a href="tel:+' + esc(tel) + '">Bellen</a><a class="wa" target="_blank" rel="noopener" data-tkwa="' + esc(wk) + '" href="' + esc(waTicket(r, tel, en)) + '">WhatsApp</a>' : '') + (r.email ? '<a ' + mailAttrs(mailTicket(r, en)) + '>E-mail</a>' : '') + '</div>' : '') +
+      ((tel || r.email) && afgelopen(r.date) ? '<div class="tk-act">' + (tel ? '<a class="wa" target="_blank" rel="noopener" href="' + esc(waReview(tel, r.naam, en, REVIEW_CS)) + '">Review (WhatsApp)</a>' : '') + (r.email ? '<a ' + mailAttrs(mailReview(r.email, r.naam, en, REVIEW_CS)) + '>Review (e-mail)</a>' : '') + '</div>' : '') +
       '</div></details>';
   }
   function ticketList(a) {
@@ -2528,6 +2535,15 @@ body{padding-top:env(safe-area-inset-top)}
     // WhatsApp-bericht naar een losse-ticketgast geopend: meteen afvinken
     var wl = e.target.closest('a[data-tkwa]');
     if (wl) { var wk = wl.getAttribute('data-tkwa'); if (!TK_WA[wk]) { setWa(wk, true); setTimeout(render, 300); } return; }
+    // e-mailknop: tekst ook naar het klembord, zodat een leeg concept altijd te vullen is (plakken)
+    var ml = e.target.closest('a[data-mail]');
+    if (ml) {
+      try {
+        var u = new URL(ml.href), sb = u.searchParams.get('subject') || '', bd = u.searchParams.get('body') || '';
+        if (navigator.clipboard && bd) navigator.clipboard.writeText(bd).then(function () { toast('Mailtekst ook gekopieerd — is het concept leeg, plak hem dan', 4000); }, function () { /* */ });
+      } catch (x) { /* */ }
+      return;
+    }
     var el = e.target.closest('[data-act]');
     if (!el) return;
     if (el.tagName === 'A') return;
