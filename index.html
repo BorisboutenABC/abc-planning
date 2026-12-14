@@ -139,7 +139,9 @@ a{color:var(--zaza)}a:hover{color:#133E42}
 .det-h{padding:16px 16px 12px;display:flex;justify-content:space-between;gap:10px}
 .det-t{font-weight:700;font-size:20px}
 .det-m{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
-.x{border:0;width:36px;height:36px;flex:none;border-radius:999px;background:#EFE8DD;color:var(--ink);font-size:18px}
+.x{border:0;width:36px;height:36px;flex:none;border-radius:999px;background:#EFE8DD;color:var(--ink);font-size:18px;position:relative;touch-action:manipulation}
+.x::after{content:'';position:absolute;inset:-10px;border-radius:999px}
+button,a{touch-action:manipulation}
 .who{display:flex;align-items:center;gap:10px;padding:0 16px 14px}
 .av{width:40px;height:40px;border-radius:12px;background:#E9A06A;color:var(--card);display:flex;align-items:center;justify-content:center;font-weight:700;text-transform:uppercase;flex:none}
 .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -386,7 +388,8 @@ header .logo::after,.mtop .logo::after{content:'⇄';position:absolute;right:-5p
 .cell-wx{display:flex;align-items:center;gap:2px;font-size:10px;color:var(--mut2);margin:-2px 0 3px}
 .wday-wx{padding:0 4px 2px;display:flex;justify-content:space-between;align-items:center}
 .dpov{position:fixed;inset:0;background:rgba(30,27,22,.38);display:flex;align-items:flex-start;justify-content:center;z-index:30;padding:6vh 20px 20px;overflow-y:auto}
-.dpcard{background:var(--card);border-radius:22px;width:100%;max-width:820px;box-shadow:var(--sh3);padding:20px 22px 22px;display:flex;flex-direction:column;gap:16px}
+.dpcard{background:var(--card);border-radius:22px;width:100%;max-width:820px;box-shadow:var(--sh3);padding:20px 22px 22px;display:flex;flex-direction:column;gap:16px;touch-action:pan-y}
+.dpcard.back{transition:transform .2s ease}.dpcard.in-l{animation:inL .22s ease}.dpcard.in-r{animation:inR .22s ease}
 .dp-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .dp-h h2{margin:0;font-size:26px}
 .dp-sub{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px;font-size:13px;color:var(--mut)}
@@ -2038,7 +2041,7 @@ body{padding-top:env(safe-area-inset-top)}
         '<div><div class="dp-name">' + esc(x.name) + langTag(x) + '</div><div class="dp-meta">' + esc(meta.join(' · ')) + '</div>' + (x.notes ? '<div class="dp-meta" style="color:var(--ink)">' + esc(x.notes) + '</div>' : '') + flagsHtml(x) + '</div>' +
         '<div class="dp-right">' + chip(B.short, B.chip) + (wxTrip(x) ? wxTripHtml(x) : '') + '</div></button>';
     }).join('');
-    return '<div class="dpov" data-act="closepop" role="dialog" aria-modal="true" aria-label="' + esc(longDate(date)) + '"><div class="dpcard" data-act="noop">' +
+    return '<div class="dpov" data-act="closepop" role="dialog" aria-modal="true" aria-label="' + esc(longDate(date)) + '"><div class="dpcard' + (SWIPE_POP ? ' in-' + SWIPE_POP : '') + '" data-act="noop">' +
       '<div class="dp-h"><div><h2 class="sg">' + esc(longDate(date)) + '</h2><div class="dp-sub"><span>' + plural(trips.length, 'tocht', 'tochten') + ' · ' + pax + ' gasten</span>' + (wxDay(date) ? wxDayHtml(date, 15) : '') + '</div>' + waterHtml(date) + hostLine(date) + '</div>' +
       '<div class="dp-acts"><button class="btn-new" data-act="newon:' + date + '">+ Tocht toevoegen</button><button class="x" data-act="closepop" aria-label="Sluiten">×</button></div></div>' +
       (items.length ? '<div class="tl"><div class="tl-in"><div class="tl-axis">' + axis + '</div>' + rows + '</div></div>' + '<div class="dp-list">' + list + '</div>'
@@ -2187,8 +2190,13 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '50';
-  var SWIPE_IN = '', SWIPE_DAY = '';
+  var APP_VERSION = '51';
+  var SWIPE_IN = '', SWIPE_DAY = '', SWIPE_POP = '';
+  // tijdlijn in het dagvenster meteen naar de eerste tocht schuiven (op een smal scherm valt die anders buiten beeld)
+  function popTl() {
+    var tl = document.querySelector('.dpcard .tl'), fb = tl && tl.querySelector('.tl-blk');
+    if (tl && fb && tl.scrollWidth > tl.clientWidth) { var lft = Infinity; tl.querySelectorAll('.tl-blk').forEach(function (b) { lft = Math.min(lft, b.offsetLeft); }); tl.scrollLeft = Math.max(0, lft + 92 - 40); }
+  }
   var PAYING = null;
   function setPaidLocal(id, val) {
     if (DATA) DATA.trips.forEach(function (t) { if (t.id === id) t.paid = val; });
@@ -2325,11 +2333,7 @@ body{padding-top:env(safe-area-inset-top)}
           toast((e && e.message) || 'Vaarkaart maken is niet gelukt.');
         });
         return;
-      case 'daypop': S.dayPop = v; if (S.mobile) S.anchor = v; S.sel = null; if (S.panel !== 'form') S.panel = null; render();
-        // tijdlijn meteen naar de eerste tocht schuiven (op een smal scherm valt die anders buiten beeld)
-        var tl = document.querySelector('.dpcard .tl'), fb = tl && tl.querySelector('.tl-blk');
-        if (tl && fb && tl.scrollWidth > tl.clientWidth) { var lft = Infinity; tl.querySelectorAll('.tl-blk').forEach(function (b) { lft = Math.min(lft, b.offsetLeft); }); tl.scrollLeft = Math.max(0, lft + 92 - 40); }
-        return;
+      case 'daypop': S.dayPop = v; if (S.mobile) S.anchor = v; S.sel = null; if (S.panel !== 'form') S.panel = null; render(); popTl(); return;
       case 'closepop': S.dayPop = null; render(); return;
       case 'season': SEASON_OPEN = !SEASON_OPEN; render(); return;
       case 'seasongo':
@@ -2486,8 +2490,25 @@ body{padding-top:env(safe-area-inset-top)}
     setAnchor(add(S.anchor, dir));
     SWIPE_DAY = '';
   }
+  // dagvenster open (vanuit de maand): links/rechts vegen = volgende/vorige dag
+  function popSwipeOk() { return S.mobile && S.dayPop && !S.sel && S.panel !== 'form' && !document.querySelector('.ov,.cvov'); }
+  function swipePop(dir) {
+    var nd = add(S.dayPop, dir);
+    SWIPE_POP = dir > 0 ? 'l' : 'r';
+    S.dayPop = nd; S.sel = null; S.confirmDel = null;
+    setAnchor(nd);
+    SWIPE_POP = '';
+    var ov = document.querySelector('.dpov'); if (ov) ov.scrollTop = 0;
+    popTl();
+  }
   document.addEventListener('touchstart', function (e) {
     TS = null;
+    if (e.touches.length === 1 && popSwipeOk()) {
+      var pc = e.target.closest && e.target.closest('.dpcard');
+      // niet vanuit de tijdlijn: die schuift zelf al opzij
+      if (pc && !e.target.closest('.tl')) { var t0 = e.touches[0]; TS = { x: t0.clientX, y: t0.clientY, box: pc, pop: true, dx: 0, dy: 0, dir: '' }; }
+      return;
+    }
     if (!swipeOk() || e.touches.length !== 1) return;
     var t = e.touches[0], box = e.target.closest && e.target.closest('[data-swipe]');
     var handle = !!(e.target.closest && e.target.closest('.mhandle'));
@@ -2513,6 +2534,10 @@ body{padding-top:env(safe-area-inset-top)}
     if (!TS) return;
     var T = TS; TS = null; pullTip('');
     if (T.box && T.dir === 'h') { T.box.classList.add('back'); T.box.style.transform = ''; }
+    if (T.pop) {
+      if (T.dir === 'h' && Math.abs(T.dx) > 50) { NOCLICK = performance.now() + 400; swipePop(T.dx < 0 ? 1 : -1); }
+      return;
+    }
     if (T.dir === 'h' && T.box && Math.abs(T.dx) > 50) {
       NOCLICK = performance.now() + 400;
       var dir = T.dx < 0 ? 1 : -1;
@@ -2528,6 +2553,20 @@ body{padding-top:env(safe-area-inset-top)}
   }, { passive: true });
   document.addEventListener('touchcancel', function () { if (TS && TS.box) TS.box.style.transform = ''; TS = null; pullTip(''); }, { passive: true });
 
+  /* Sluiten (× of tik naast het venster) op de telefoon: meteen bij loslaten, zonder op de 'click' te wachten.
+     Het venster verdwijnt direct; het scherm wordt pas daarna op de achtergrond opnieuw opgebouwd. */
+  document.addEventListener('pointerup', function (e) {
+    if (e.pointerType === 'mouse' || !e.target.closest) return;
+    var b = e.target.closest('button.x[data-act]');
+    if (!b && e.target.matches && e.target.matches('.ov[data-act],.dpov[data-act]')) b = e.target;
+    if (!b) return;
+    var a = b.getAttribute('data-act');
+    if (!/^(close|closepop|closeform)$/.test(a)) return;
+    if (e.cancelable) e.preventDefault();
+    NOCLICK = performance.now() + 500;
+    var ov = b.closest('.ov,.dpov'); if (ov) ov.style.display = 'none';
+    requestAnimationFrame(function () { setTimeout(function () { act(a); }, 0); });
+  }, true);
   document.addEventListener('click', function (e) {
     if (performance.now() < NOCLICK) { e.preventDefault(); e.stopPropagation(); return; }
     // ABC-logo linksboven: naar de inchecklijst (ABC Instappen)
