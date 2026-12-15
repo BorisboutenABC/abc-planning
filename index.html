@@ -1094,7 +1094,7 @@ body{padding-top:env(safe-area-inset-top)}
       if (a.date !== t.date) return;
       (a.boats || []).forEach(function (b) {
         if ((b[role] || '').trim().toLowerCase() !== k || /vaart niet|priv/i.test(b.status || a.status || '')) return;
-        l.push({ kind: 'alfcard', date: a.date, timeLabel: a.timeLabel || a.start || '', startMin: a.startMin, schipper: b.schipper, boat: b.boat, host: b.host || '', pax: b.pax || 0, booked: a.booked, cap: a.cap, opstap: a.opstap || '' });
+        l.push({ kind: 'alfcard', date: a.date, timeLabel: a.timeLabel || a.start || '', startMin: a.startMin, schipper: b.schipper, boat: b.boat, host: NOHOST_RE.test((b.host || '').trim()) ? '' : (b.host || ''), hostNone: NOHOST_RE.test((b.host || '').trim()), pax: b.pax || 0, booked: a.booked, cap: a.cap, opstap: a.opstap || '' });
       });
     });
     l.sort(byStart);
@@ -1207,7 +1207,7 @@ body{padding-top:env(safe-area-inset-top)}
         ['HAPJES', t.hapjes ? cap(t.hapjes) : '—'],
         ['OPSTAP', t.opstap || '—', locLink(t.opstap)],
         ['AFSTAP', t.afstap || '—', locLink(t.afstap)]
-      ].concat(role === 'host' ? [crewRow('SCHIPPER', 'schipper', t.schipper, 'Nog niet ingedeeld')] : []).concat(t.host ? [role === 'host' ? ['HOST', proper(t.host)] : (t.hostNone ? ['HOST', 'Geen host'] : crewRow('HOST', 'host', t.host, ''))] : []);
+      ].concat(role === 'host' ? [crewRow('SCHIPPER', 'schipper', t.schipper, 'Nog niet ingedeeld')] : []).concat(t.hostNone ? [['HOST', 'Geen host']] : t.host ? [role === 'host' ? ['HOST', proper(t.host)] : (t.hostNone ? ['HOST', 'Geen host'] : crewRow('HOST', 'host', t.host, ''))] : []);
       var LW = 230, VW = CW - LW;
       c.font = '600 36px ' + IT;
       var rowLines = rows.map(function (r) { return wrapText(c, r[1], VW); });
@@ -1341,7 +1341,7 @@ body{padding-top:env(safe-area-inset-top)}
   function cardPeople(x) {
     var out = [], seen = {};
     function add(role, nm) {
-      nm = (nm || '').trim(); if (!nm) return;
+      nm = (nm || '').trim(); if (!nm || (role === 'host' && NOHOST_RE.test(nm))) return;
       var id = (role === 'host' ? 'hs|' : 'sk|') + x.date + '|' + nm;
       if (seen[id]) return; seen[id] = 1;
       out.push({ id: id, label: (role === 'host' ? 'Host · ' : 'Schipper · ') + proper(nm) });
@@ -1717,8 +1717,9 @@ body{padding-top:env(safe-area-inset-top)}
   function crewOpts(cur, kind) {
     var src = DATA ? (kind === 'host' && (DATA.raw.hosts || []).length ? DATA.raw.hosts : DATA.raw.schippers) : [];
     var names = (src || []).map(function (s) { return s.naam; });
-    if (cur && names.map(function (x) { return x.toLowerCase(); }).indexOf(cur.toLowerCase()) < 0) names.push(cur);
-    return opt('', '—', cur || '') + names.map(function (n) { return opt(n, n, (cur || '').toLowerCase() === n.toLowerCase() ? n : ''); }).join('');
+    var none = kind === 'host' && NOHOST_RE.test((cur || '').trim());
+    if (cur && !none && names.map(function (x) { return x.toLowerCase(); }).indexOf(cur.toLowerCase()) < 0) names.push(cur);
+    return opt('', '—', none ? '' : (cur || '')) + (kind === 'host' ? opt(NOHOST, 'Geen host (niet nodig)', none ? NOHOST : '') : '') + names.map(function (n) { return opt(n, n, (cur || '').toLowerCase() === n.toLowerCase() ? n : ''); }).join('');
   }
   function alfCrewForm(a, boats) {
     if (!boats.length || a.id.indexOf('alf:') !== 0) return '';
@@ -1947,7 +1948,7 @@ body{padding-top:env(safe-area-inset-top)}
         (a.boats || []).forEach(function (b) {
           if (/vaart niet|priv/i.test(b.status || a.status || '')) return;
           if (!per[b.boat]) { per[b.boat] = []; order.push(b.boat); }
-          per[b.boat].push({ start: a.start || '', host: (b.host || '').trim() });
+          per[b.boat].push({ start: a.start || '', host: NOHOST_RE.test((b.host || '').trim()) ? NOHOST : (b.host || '').trim() });
         });
       });
     return order.map(function (boat) {
@@ -2214,7 +2215,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '52';
+  var APP_VERSION = '74';
   var SWIPE_IN = '', SWIPE_DAY = '', SWIPE_POP = '';
   // tijdlijn in het dagvenster meteen naar de eerste tocht schuiven (op een smal scherm valt die anders buiten beeld)
   function popTl() {
