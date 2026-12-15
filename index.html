@@ -1595,6 +1595,11 @@ body{padding-top:env(safe-area-inset-top)}
     var t = /(\d{1,2})[:.](\d{2})/.exec(r.shift || '');
     o.start = t ? ('0' + t[1]).slice(-2) + ':' + t[2] : '';
     o.paxN = parseInt(r.pax, 10) || 0;
+    /* vinkje 'E-mail gestuurd': de automatische mailtaak zet "mail ✓ dd-mm uu:mm" (vaardatum + starttijd) in Opmerkingen */
+    var mk = /;?\s*mail ✓ (\d{2})-(\d{2}) (\d{2}:\d{2})/g, opm = String(r.opmerkingen || ''), m;
+    o.mailOk = false;
+    while ((m = mk.exec(opm))) if (o.date.slice(5) === m[2] + '-' + m[1] && o.start === m[3]) o.mailOk = true;
+    o.opmerkingen = opm.replace(mk, '').trim();
     return o;
   }
   function loadTickets(force) {
@@ -1687,9 +1692,10 @@ body{padding-top:env(safe-area-inset-top)}
     var key = r.row || (r.naam + r.date);
     var aan = /^(true|waar|ja|x|✓)$/i.test(String(r.check || '').trim());
     var wk = waKey(r), wa = !!TK_WA[wk];
-    return '<details class="tkr" data-tk="' + esc(key) + '"' + (TK_OPEN[key] ? ' open' : '') + '><summary><span class="n">' + (aan ? '<span style="color:#2E7D4F" title="Aan boord">✓ </span>' : '') + esc(r.naam) + '</span>' + (wa ? '<span class="wa-ok" title="WhatsApp gestuurd">WA ✓</span>' : '') + '<span class="p">' + esc(r.pax || '?') + ' pax</span>' + platChip(r.platform) + '<span class="ar">▶</span></summary>' +
+    return '<details class="tkr" data-tk="' + esc(key) + '"' + (TK_OPEN[key] ? ' open' : '') + '><summary><span class="n">' + (aan ? '<span style="color:#2E7D4F" title="Aan boord">✓ </span>' : '') + esc(r.naam) + '</span>' + (wa ? '<span class="wa-ok" title="WhatsApp gestuurd">WA ✓</span>' : '') + (r.mailOk ? '<span class="wa-ok" title="E-mail gestuurd">Mail ✓</span>' : '') + '<span class="p">' + esc(r.pax || '?') + ' pax</span>' + platChip(r.platform) + '<span class="ar">▶</span></summary>' +
       '<div class="tk-b">' + rows.map(function (x) { return '<div><span>' + x[0] + '</span><span>' + x[1] + '</span></div>'; }).join('') +
       (tel ? '<div class="tk-wa"><span>WhatsApp</span><button type="button" class="' + (wa ? 'on' : '') + '" data-act="tkwa:' + esc(wk) + '">' + (wa ? '✓ Gestuurd' : 'Nog niet gestuurd') + '</button></div>' : '') +
+      (r.email ? '<div><span>E-mail gestuurd</span><span>' + (r.mailOk ? '✓ Gestuurd' : 'Nog niet gestuurd') + '</span></div>' : '') +
       '<div class="tk-boat"><span style="color:var(--mut)">Boot</span><select data-tkboat="' + esc(r.row) + '" data-naam="' + esc(r.naam) + '">' + opt('', 'Nog niet ingedeeld', r.boot || '') + opt('ZAZA', 'ZAZA', r.boot === 'ZAZA' ? 'ZAZA' : '') + opt('Mosi Jo', 'Mosi Jo', /mosi/i.test(r.boot || '') ? 'Mosi Jo' : '') + '</select></div>' +
       (tel || r.email ? '<div class="tk-act">' + (tel ? '<a href="tel:+' + esc(tel) + '">Bellen</a><a class="wa" target="_blank" rel="noopener" data-tkwa="' + esc(wk) + '" href="' + esc(waTicket(r, tel, en)) + '">WhatsApp</a>' : '') + (r.email ? '<a ' + mailAttrs(mailTicket(r, en)) + '>E-mail</a>' : '') + '</div>' : '') +
       ((tel || r.email) && afgelopen(r.date) ? '<div class="tk-act">' + (tel ? '<a class="wa" target="_blank" rel="noopener" href="' + esc(waReview(tel, r.naam, en, REVIEW_CS)) + '">Review (WhatsApp)</a>' : '') + (r.email ? '<a ' + mailAttrs(mailReview(r.email, r.naam, en, REVIEW_CS)) + '>Review (e-mail)</a>' : '') + '</div>' : '') +
