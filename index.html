@@ -1133,6 +1133,24 @@ body{padding-top:env(safe-area-inset-top)}
     c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r);
     c.closePath(); c.fillStyle = fill; c.fill();
   }
+  /* naam + klikbaar nummer van de collega (schipper ↔ host) op de vaarkaart */
+  function crewRow(label, r, nm, none) {
+    nm = (nm || '').trim();
+    if (!nm) return [label, none];
+    var tel = crewTel(r, nm);
+    return tel ? [label, proper(nm) + ' · +' + tel, 'tel:+' + tel] : [label, proper(nm)];
+  }
+  /* nummers van de collega's op deze dag, voor in het WhatsApp-bericht bij de vaarkaart */
+  function crewLines(list, role) {
+    var other = role === 'host' ? 'schipper' : 'host', seen = {}, out = [];
+    list.forEach(function (t) {
+      var nm = (t[other] || '').trim(), k = nm.toLowerCase();
+      if (!nm || seen[k] || /^geen/i.test(nm)) return; seen[k] = 1;
+      var tel = crewTel(other, nm);
+      out.push((other === 'host' ? 'Host' : 'Schipper') + ': ' + proper(nm) + (tel ? ' +' + tel : ''));
+    });
+    return out;
+  }
   function drawCard(list) {
     var W = 1080, M = 54, CX = M + 46, CW = W - 2 * M - 92;
     var SG = '"Space Grotesk", Inter, sans-serif', IT = 'Inter, system-ui, sans-serif';
@@ -1176,8 +1194,8 @@ body{padding-top:env(safe-area-inset-top)}
       var rows = A ? [
         ['VAART', 'Light Festival — losse tickets'],
         ['BOOT', t.boat || '—'],
-        ['SCHIPPER', t.schipper ? proper(t.schipper) : 'Nog niet ingedeeld'],
-        ['HOST', t.host ? proper(t.host) : (t.hostNone ? 'Geen host' : 'Nog niet ingedeeld')],
+        role === 'host' ? crewRow('SCHIPPER', 'schipper', t.schipper, 'Nog niet ingedeeld') : ['SCHIPPER', t.schipper ? proper(t.schipper) : 'Nog niet ingedeeld'],
+        role === 'host' ? ['HOST', t.host ? proper(t.host) : (t.hostNone ? 'Geen host' : 'Nog niet ingedeeld')] : crewRow('HOST', 'host', t.hostNone ? '' : t.host, t.hostNone ? 'Geen host' : 'Nog niet ingedeeld'),
         ['GASTEN', t.pax ? t.pax + ' personen op deze boot' : (t.cap ? t.booked + ' van ' + t.cap + ' verkocht (totaal)' : '—')],
         ['OPSTAP', t.opstap, locLink(t.opstap)]
       ].filter(function (r) { return r[1]; }) : [
@@ -1189,7 +1207,7 @@ body{padding-top:env(safe-area-inset-top)}
         ['HAPJES', t.hapjes ? cap(t.hapjes) : '—'],
         ['OPSTAP', t.opstap || '—', locLink(t.opstap)],
         ['AFSTAP', t.afstap || '—', locLink(t.afstap)]
-      ].concat(role === 'host' ? [['SCHIPPER', t.schipper ? proper(t.schipper) : 'Nog niet ingedeeld']] : []).concat(t.host ? [['HOST', proper(t.host)]] : []);
+      ].concat(role === 'host' ? [crewRow('SCHIPPER', 'schipper', t.schipper, 'Nog niet ingedeeld')] : []).concat(t.host ? [role === 'host' ? ['HOST', proper(t.host)] : (t.hostNone ? ['HOST', 'Geen host'] : crewRow('HOST', 'host', t.host, ''))] : []);
       var LW = 230, VW = CW - LW;
       c.font = '600 36px ' + IT;
       var rowLines = rows.map(function (r) { return wrapText(c, r[1], VW); });
@@ -1298,7 +1316,7 @@ body{padding-top:env(safe-area-inset-top)}
           res({
             pdf: new File([pdf.output('blob')], base + '.pdf', { type: 'application/pdf' }),
             png: new File([png], base + '.png', { type: 'image/png' }),
-            text: (sk ? 'Hey ' + proper(sk) + ', hierbij' : 'Hierbij') + ' de vaarkaart voor ' + longDate(t.date).toLowerCase() + '.' + (role === 'host' ? '\n\n' + HOST_TIPS + '\nZorg na afloop dat alles weer in de lader zit.' : '\nWaterstand op de dag zelf: ' + WATER_URL),
+            text: (sk ? 'Hey ' + proper(sk) + ', hierbij' : 'Hierbij') + ' de vaarkaart voor ' + longDate(t.date).toLowerCase() + '.' + (crewLines(list, role).length ? '\n\n' + crewLines(list, role).join('\n') : '') + (role === 'host' ? '\n\n' + HOST_TIPS + '\nZorg na afloop dat alles weer in de lader zit.' : '\nWaterstand op de dag zelf: ' + WATER_URL),
             tel: sk ? crewTel(role, sk) : ''
           });
         }, 'image/png');
@@ -2190,7 +2208,7 @@ body{padding-top:env(safe-area-inset-top)}
   }
 
   /* ---------- render ---------- */
-  var APP_VERSION = '51';
+  var APP_VERSION = '52';
   var SWIPE_IN = '', SWIPE_DAY = '', SWIPE_POP = '';
   // tijdlijn in het dagvenster meteen naar de eerste tocht schuiven (op een smal scherm valt die anders buiten beeld)
   function popTl() {
