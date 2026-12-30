@@ -2684,6 +2684,7 @@ body{padding-top:env(safe-area-inset-top)}
     // Snel opslaan: formulier meteen dicht en de wijziging meteen zichtbaar; de sheet wordt op de achtergrond bijgewerkt.
     SAVING = true; FORM_ERR = null; FORM_DRAFT = null;
     var selId = ed ? ed.id : null;
+    var tryKey = ed ? ed.id + '|' + ed.klantRaw : '', tries = ed && LAST_TRY && LAST_TRY.key === tryKey ? LAST_TRY.list : [];
     if (ed) patchLocal(ed.id, f);
     S.panel = null; S.editing = null; S.sel = selId; S.anchor = f.datum;
     render();
@@ -2699,14 +2700,25 @@ body{padding-top:env(safe-area-inset-top)}
         }
         throw err;
       })
+      .catch(function (err) {
+        // antwoord kwijt (trage verbinding)? Kijk of onze eigen wijziging toch al in de sheet staat.
+        if (err && err.auth) throw err;
+        return ownWrite(f, tries).then(function (hit) {
+          if (!hit) throw err;
+          if (hit.done) return { id: hit.row.id, datum: f.datum };
+          f.id = hit.row.id; f.origKlant = hit.row.klantRaw;
+          return timed(rpc('saveTrip', [f]), 45000);
+        }, function () { throw err; });
+      })
       .then(function (res) {
-        SAVING = false;
+        SAVING = false; LAST_TRY = null;
         toast('Opgeslagen');
         verifySaved(f, res, grStart(res.datum), 0, moved);
       })
       .catch(function (err) {
         // mislukt: formulier terug met wat je had ingevuld
         SAVING = false;
+        LAST_TRY = { key: tryKey, list: tries.concat([f]) };
         FORM_DRAFT = f; S.editing = ed || null; S.panel = 'form';
         FORM_ERR = (err && err.message) || String(err);
         CACHE = {}; load(true);
@@ -2779,6 +2791,31 @@ body{padding-top:env(safe-area-inset-top)}
       if (c.length === 1) return c[0];
       throw new Error(c.length ? 'Er staan meerdere tochten met deze klantnaam op die dag. Pas hem aan in de sheet.' : 'Deze tocht is intussen in de sheet gewijzigd of verplaatst. Sluit het formulier en open de tocht opnieuw.');
     });
+  }
+  /* eerdere mislukte pogingen voor dezelfde tocht: die kunnen toch in de sheet zijn beland */
+  var LAST_TRY = null;
+  function sameTrip(t, f) {
+    var n = function (x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().toLowerCase(); };
+    var tel = function (x) { return String(x || '').replace(/[^0-9]/g, '').replace(/^00/, '').replace(/^0/, '31'); };
+    var host = function (x) { return NOHOST_RE.test(n(x)) ? '-' : n(x); };
+    var opt = /^\s*optie\b\s*·?\s*/i;
+    return t.date === f.datum && n(t.start) === n(f.start) && n(t.end) === n(f.end) &&
+      n(t.naamRaw) === n(f.naam) && tel(t.phone) === tel(f.tel) && n(t.pax) === n(f.pax) &&
+      n(t.drankRaw) === n(f.drank) && n(t.hapjes) === n(f.hapjes) && n(t.opstap) === n(f.opstap) && n(t.afstap) === n(f.afstap) &&
+      n(t.boatRaw) === n(f.boot) && n(t.schipper) === n(f.schipper) && (f.host === undefined || host(t.host) === host(f.host)) &&
+      opt.test(t.notes || '') === (f.status === 'Optie') && n(String(t.notes || '').replace(opt, '')) === n(f.notes) && !!t.paid === !!f.betaald;
+  }
+  /** Staat deze wijziging (done) of een eerdere poging van ons al in de sheet? Alleen bij precies één volledig gelijke tocht. */
+  function ownWrite(f, tries) {
+    var look = function (g, done) {
+      return timed(monthData(g.datum), 45000).then(function (d) {
+        var c = (d.trips || []).filter(function (x) { return x.kind === 'trip' && sameTrip(x, g); });
+        return c.length === 1 ? { row: c[0], done: done } : null;
+      });
+    };
+    return tries.slice().reverse().reduce(function (p, g) {
+      return p.then(function (hit) { return hit || look(g, false); });
+    }, look(f, true));
   }
   function locVal(el, name) {
     var sel = el[name + 'Sel'], inp = el[name];
